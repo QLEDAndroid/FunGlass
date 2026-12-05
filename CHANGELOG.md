@@ -1,8 +1,16 @@
-# Changelog
+﻿# Changelog
 
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Device Test - Phase 0 Discovery Run 1 (2026-12-06)
+- Installed `app-debug.apk` (`dev.funglass.xposed`) on vivo V2231 via `adb install -r`; reloaded SystemUI with `adb shell su -c "pkill -f com.android.systemui"`.
+- Module load confirmed: `[FunGlass] Hooking com.android.systemui` + `Inspector attached=true maxEntries=80`.
+- Inspector captured 80 unique classes in ~3s and auto-paused; zero SystemUI crashes/ANR in logcat.
+- Confirmed: `PhoneStatusBarView` (`status_bar`), `StatusIconContainer` (`statusIcons`), `Clock` (`clock`), `VivoBatteryMeterView` (`batteryRemainingIcon`), `ModernStatusBarMobileView` (`mobile_combo`), `ModernStatusBarWifiView` (`wifi_combo`), `NotificationBackgroundView` (`backgroundNormal`), `NotificationStackScrollLayout` (`notification_stack_scroller`).
+- Gap: 80-entry cap hit on keyguard/magazine views before QS tiles; drawable names not yet enumerated. Second pass with tighter filter planned.
+- Findings recorded in `docs/vivo_v27_findings.md`; Phase 0 checkboxes ticked in `ROADMAP.md`.
+
 ### Build
 - GitHub Actions run `47583603621` (Build Debug APK) completed green on commit `a823888`; artifact `FunGlass-debug-apk` (4.4 MB, `app-debug.apk`) published.
 
@@ -46,3 +54,4 @@ Use this format for every new release or milestone commit:
 - Reload method: `pkill -f com.android.systemui` / Soft Reboot
 - Result: Pass / Issues noted in Vector Log
 ```
+

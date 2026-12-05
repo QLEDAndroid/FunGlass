@@ -1,4 +1,4 @@
-# FunGlass — Project Roadmap
+﻿# FunGlass — Project Roadmap
 
 Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **Vivo V27 5G (`vivo V2231`)** running **Funtouch OS 15 (Android 15, API 35)** with **ReSukiSU + Zygisk Next + Vector (Xposed API 102)**.
 
@@ -17,9 +17,9 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] Configure cloud-only GitHub Actions debug APK build (`.github/workflows/build.yml`)
 - [x] Add `AGENTS.md` and `SystemUiInspectorHook.kt` with `runCatching` guards
 - [x] First GitHub Actions `assembleDebug` build passed (run 47583603621) and produced artifact `FunGlass-debug-apk`
-- [ ] Install `app-debug.apk` on Vivo V27 5G via `adb install -r`
-- [ ] Enable module in Vector for `com.android.systemui` and reload via `pkill -f com.android.systemui`
-- [ ] Record Vivo's live `[INSPECT]` class names, view IDs, and drawable names in `docs/vivo_v27_findings.md`
+- [x] Install `app-debug.apk` on Vivo V27 5G via `adb install -r`
+- [x] Enable module in Vector for `com.android.systemui` and reload via `pkill -f com.android.systemui`
+- [x] Record Vivo's live `[INSPECT]` class names, view IDs, and drawable names in `docs/vivo_v27_findings.md` (run 1, status bar + notification stack)
 - [x] Add the `docs/vivo_v27_findings.md` capture template (rows stay _TBD_ until the device run)
 
 ## Phase 1 — iOS 27 Status Bar
@@ -54,3 +54,4 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - Zero allocations in `onDraw` / scroll callbacks; reuse cached `Drawable.ConstantState`.
 - Default Liquid Glass uses lightweight translucent fills + 1dp specular rim; optional `RenderEffect` blur capped at `<= 18f` on static panels only.
 - `SystemUiInspectorHook` auto-stops after 80 unique classes to keep `SystemUI` snappy.
+
