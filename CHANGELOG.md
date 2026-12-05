@@ -3,6 +3,10 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Changed
+- SystemUiInspectorHook: allocation-free case-insensitive keyword filter, extra clock/network/notification coverage, and a bounded 80-entry inspector log.
+- Added docs/vivo_v27_findings.md capture template for the Phase 0 device run.
+
 ### Fixed
 - Hardened `Ios27Tokens` cached `Drawable.ConstantState` fields with `@Volatile` for SystemUI cross-thread access and removed the unused `Color` import.
 

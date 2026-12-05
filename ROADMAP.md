@@ -19,6 +19,7 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [ ] Run first GitHub Actions build and install `app-debug.apk` on Vivo V27 5G
 - [ ] Enable module in Vector for `com.android.systemui` and reload via `pkill -f com.android.systemui`
 - [ ] Record Vivo's live `[INSPECT]` class names, view IDs, and drawable names in `docs/vivo_v27_findings.md`
+- [x] Add the `docs/vivo_v27_findings.md` capture template (rows stay _TBD_ until the device run)
 
 ## Phase 1 — iOS 27 Status Bar
 - [ ] Map all Wi-Fi signal levels (`0`–`4`) to iOS 27 vector drawables

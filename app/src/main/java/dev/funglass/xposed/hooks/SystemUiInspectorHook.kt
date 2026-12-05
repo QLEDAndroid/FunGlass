@@ -15,13 +15,28 @@ import java.util.Collections
  */
 object SystemUiInspectorHook {
     private const val MAX_LOG_ENTRIES = 80
-    private val seenClasses = Collections.synchronizedSet(HashSet<String>())
+
+    /** Case-insensitive substrings that identify status bar / QS / notification views. No allocation. */
+    private val FILTER_KEYWORDS = arrayOf(
+        "battery", "signal", "wifi", "statusbar", "status_bar", "qstile", "quick",
+        "clock", "network", "mobile", "cellular", "notification", "vivo"
+    )
+
+    private val seenClasses = Collections.synchronizedSet(HashSet<String>(MAX_LOG_ENTRIES))
+
     @Volatile
     private var completed = false
 
+    private fun isInteresting(className: String): Boolean {
+        for (keyword in FILTER_KEYWORDS) {
+            if (className.contains(keyword, ignoreCase = true)) return true
+        }
+        return false
+    }
+
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (!BuildConfig.DEBUG) return
-        XposedHelpers.findAndHookMethod(
+        val hooked = XposedHelpers.findAndHookMethod(
             View::class.java,
             "onAttachedToWindow",
             object : XC_MethodHook() {
@@ -30,28 +45,22 @@ object SystemUiInspectorHook {
                         if (completed) return
                         val view = param.thisObject as? View ?: return
                         val cls = view.javaClass.name
-                        val lower = cls.lowercase()
-                        if (lower.contains("battery") ||
-                            lower.contains("signal") ||
-                            lower.contains("wifi") ||
-                            lower.contains("statusbar") ||
-                            lower.contains("qstile") ||
-                            lower.contains("vivo")
-                        ) {
-                            if (seenClasses.add(cls)) {
-                                val idName = runCatching {
-                                    if (view.id != View.NO_ID) view.resources.getResourceEntryName(view.id) else "no_id"
-                                }.getOrDefault("unknown")
-                                XposedBridge.log("${MainHook.TAG} [INSPECT] View=$cls id=$idName")
-                                if (seenClasses.size >= MAX_LOG_ENTRIES) {
-                                    completed = true
-                                    XposedBridge.log("${MainHook.TAG} [INSPECT] Reached $MAX_LOG_ENTRIES classes; inspector paused for zero overhead.")
-                                }
-                            }
+                        if (!isInteresting(cls)) return
+                        if (!seenClasses.add(cls)) return
+
+                        val idName = runCatching {
+                            if (view.id != View.NO_ID) view.resources.getResourceEntryName(view.id) else "no_id"
+                        }.getOrDefault("unknown")
+                        XposedBridge.log("${MainHook.TAG} [INSPECT] View=$cls id=$idName")
+
+                        if (seenClasses.size >= MAX_LOG_ENTRIES) {
+                            completed = true
+                            XposedBridge.log("${MainHook.TAG} [INSPECT] Reached $MAX_LOG_ENTRIES classes; inspector paused for zero overhead.")
                         }
                     }.onFailure { XposedBridge.log("${MainHook.TAG} [INSPECT] ERROR: $it") }
                 }
             }
         )
+        XposedBridge.log("${MainHook.TAG} Inspector attached=${hooked != null} maxEntries=$MAX_LOG_ENTRIES")
     }
 }
