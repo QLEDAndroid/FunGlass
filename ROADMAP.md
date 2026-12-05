@@ -16,7 +16,8 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] Scaffold Gradle + Kotlin + Xposed API 82 starter project
 - [x] Configure cloud-only GitHub Actions debug APK build (`.github/workflows/build.yml`)
 - [x] Add `AGENTS.md` and `SystemUiInspectorHook.kt` with `runCatching` guards
-- [ ] Run first GitHub Actions build and install `app-debug.apk` on Vivo V27 5G
+- [x] First GitHub Actions `assembleDebug` build passed (run 47583603621) and produced artifact `FunGlass-debug-apk`
+- [ ] Install `app-debug.apk` on Vivo V27 5G via `adb install -r`
 - [ ] Enable module in Vector for `com.android.systemui` and reload via `pkill -f com.android.systemui`
 - [ ] Record Vivo's live `[INSPECT]` class names, view IDs, and drawable names in `docs/vivo_v27_findings.md`
 - [x] Add the `docs/vivo_v27_findings.md` capture template (rows stay _TBD_ until the device run)

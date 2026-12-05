@@ -3,6 +3,9 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Build
+- GitHub Actions run `47583603621` (Build Debug APK) completed green on commit `a823888`; artifact `FunGlass-debug-apk` (4.4 MB, `app-debug.apk`) published.
+
 ### Changed
 - SystemUiInspectorHook: allocation-free case-insensitive keyword filter, extra clock/network/notification coverage, and a bounded 80-entry inspector log.
 - Added docs/vivo_v27_findings.md capture template for the Phase 0 device run.
