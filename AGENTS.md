@@ -1,0 +1,41 @@
+# FunGlass — AI Agent / Codex Instructions
+
+## Target Device & Environment
+- **Device**: Vivo V27 5G (`vivo V2231`, MediaTek Dimensity 7200 / MT6886)
+- **OS**: Funtouch OS 15 (Android 15, API 35, `PD2269JF_EX_A_15.2.22.0.W20`)
+- **Root Stack**: RootMyVivo (temp root) + ReSukiSU + Zygisk Next 1.5.3 + Vector 2.2 (Xposed API 102)
+- **Host**: Low-storage Windows laptop — **DO NOT** require local Android Studio or Android SDK installs. All APK builds run on GitHub Actions (`.github/workflows/build.yml`).
+
+## Architecture Rules
+1. **Zero SystemUI Crash Policy**: Wrap EVERY Xposed hook callback (`beforeHookedMethod`, `afterHookedMethod`, `handleLoadPackage`, `handleInitPackageResources`) in `runCatching { ... }.onFailure { XposedBridge.log("[FunGlass] ERROR: $it") }`.
+2. **Runtime Discovery First**: Before writing OEM-specific hooks for Vivo's `SystemUI`, use `SystemUiInspectorHook.kt` logs from Vector -> Log to confirm exact Vivo class names, view IDs, and drawable resource names.
+3. **Testing Loop (No Full Reboot)**:
+   - Push changes to GitHub -> download `app-debug.apk` from GitHub Actions Artifacts.
+   - Install via `adb install -r app-debug.apk`.
+   - Reload SystemUI without losing temp root: `adb shell su -c "pkill -f com.android.systemui"`.
+   - Inspect logs in Vector -> Log or `adb logcat -s LSPosed-Bridge`.
+
+## Performance & Lightweight Rules (Vivo V27 5G / Dimensity 7200)
+- **Zero-Lag Budget**: Never allocate drawables, paints, or objects inside `onDraw`, `onLayout`, or scrolling callbacks. Cache `Drawable.ConstantState` or reuse instances.
+- **Blur Discipline**: Default Liquid Glass surfaces to lightweight translucent `LayerDrawable` + 1dp top specular rim (zero GPU blur cost). Only apply Android 15 `RenderEffect.createBlurEffect(...)` on static, non-scrolling panels with a capped radius (`<= 18f`) and always keep it toggleable.
+- **No Background Services**: Do not add persistent daemons, timers, or polling loops inside `SystemUI`.
+- **Bounded Inspector**: `SystemUiInspectorHook` must cap its log entries (`MAX_LOG_ENTRIES = 80`) and stay disabled in release builds so `View.onAttachedToWindow` stays fast.
+- **Documentation Hygiene**: Update `ROADMAP.md` checkboxes and append every milestone/test entry to `CHANGELOG.md`.
+
+## Strict Phone & ADB Safety Rules (NON-NEGOTIABLE)
+When the Vivo V27 5G is connected via ADB, you are ONLY allowed to run these commands:
+- `adb devices`
+- `adb install -r <path-to-app-debug.apk>` (ONLY for package `dev.funglass.xposed`)
+- `adb shell su -c "pkill -f com.android.systemui"` (reload SystemUI without losing temp root)
+- Read-only inspection: `adb logcat -d`, `adb shell pm path ...`, `adb shell uiautomator dump /sdcard/ui.xml`, and `adb pull`
+
+STRICTLY FORBIDDEN (never run under any circumstance):
+- NEVER run `adb reboot`, `adb reboot bootloader`, `adb reboot recovery`, or `su -c reboot` (full reboot wipes RootMyVivo temp root).
+- NEVER write, delete, or remount `/system`, `/product`, `/vendor`, `/system_ext`, or `/data/adb/modules/*` (do not touch ReSukiSU, Zygisk Next, Vector, Hybrid Mount, or the San Francisco font module).
+- NEVER run `pm uninstall`, `pm clear`, `rm -rf` on `/data` or `/sdcard`, or touch any user app (WhatsApp, RootMyVivo, ReSukiSU, etc.).
+- NEVER run `fastboot` or flash any partition.
+- If a hook causes SystemUI to freeze or loop, STOP immediately, revert the hook, rebuild, and inform the user.
+
+
+## iOS 27 1:1 Design Kit
+- Always follow `docs/IOS27_DESIGN_KIT.md` and reuse `dev.funglass.xposed.kit.Ios27Tokens` + `res/drawable/ios_ic_*.xml` for all UI surfaces and status-bar icons so styling stays 1:1 consistent.
