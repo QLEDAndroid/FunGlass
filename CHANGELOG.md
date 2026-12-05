@@ -3,6 +3,9 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Fixed
+- Hardened `Ios27Tokens` cached `Drawable.ConstantState` fields with `@Volatile` for SystemUI cross-thread access and removed the unused `Color` import.
+
 ### Planned
 - Capture Vivo V27 5G (`PD2269JF_EX_A_15.2.22.0.W20`) live `SystemUI` class and drawable names via `SystemUiInspectorHook`.
 - Wire exact Vivo drawable replacements for Wi-Fi `0`–`4`, cellular `0`–`4`, `5G`/`LTE`, and battery pill.

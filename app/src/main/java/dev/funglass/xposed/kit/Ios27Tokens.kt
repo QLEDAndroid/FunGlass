@@ -1,14 +1,13 @@
 package dev.funglass.xposed.kit
 
 import android.content.res.Resources
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 
 /**
  * 1:1 iOS 27 Liquid Glass design tokens & cached lightweight drawable builders.
- * Zero per-frame allocations — safe for Vivo V27 5G (Dimensity 7200).
+ * Zero per-frame allocations - safe for Vivo V27 5G (Dimensity 7200).
  */
 object Ios27Tokens {
 
@@ -33,9 +32,9 @@ object Ios27Tokens {
     const val RADIUS_SLIDER_DP = 28f
     const val RADIUS_DOCK_DP = 32f
 
-    private var qsInactiveState: Drawable.ConstantState? = null
-    private var qsActiveBlueState: Drawable.ConstantState? = null
-    private var notifCardState: Drawable.ConstantState? = null
+    @Volatile private var qsInactiveState: Drawable.ConstantState? = null
+    @Volatile private var qsActiveBlueState: Drawable.ConstantState? = null
+    @Volatile private var notifCardState: Drawable.ConstantState? = null
 
     private fun buildLiquidGlass(radiusPx: Float, fillColor: Int, strokePx: Int): LayerDrawable {
         val fill = GradientDrawable().apply {
@@ -62,7 +61,7 @@ object Ios27Tokens {
         val built = buildLiquidGlass(
             radiusPx = RADIUS_QS_TILE_DP * d,
             fillColor = if (active) GLASS_ACTIVE_BLUE else GLASS_INACTIVE_DARK,
-            strokePx = (1f * d).toInt().coerceAtLeast(1)
+            strokePx = (d).toInt().coerceAtLeast(1)
         )
         if (active) qsActiveBlueState = built.constantState else qsInactiveState = built.constantState
         return built
@@ -74,7 +73,7 @@ object Ios27Tokens {
         val built = buildLiquidGlass(
             radiusPx = RADIUS_NOTIFICATION_DP * d,
             fillColor = GLASS_CARD_DARK,
-            strokePx = (1f * d).toInt().coerceAtLeast(1)
+            strokePx = (d).toInt().coerceAtLeast(1)
         )
         notifCardState = built.constantState
         return built
