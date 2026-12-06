@@ -1,9 +1,11 @@
 package dev.funglass.xposed.hooks
 
+import android.graphics.Outline
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
+import android.view.ViewOutlineProvider
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -34,6 +36,21 @@ object LiquidGlassHook {
         "com.android.systemui.statusbar.notification.row.NotificationBackgroundView"
 
     private val notifStyled = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
+
+    /** Rounded clip so Vivo's inner row/background views cannot paint square corners. */
+    private val roundedOutline = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(
+                0, 0, view.width, view.height,
+                view.resources.displayMetrics.density * Ios27Tokens.RADIUS_NOTIFICATION_DP
+            )
+        }
+    }
+
+    private fun clipRounded(view: View) {
+        view.outlineProvider = roundedOutline
+        view.clipToOutline = true
+    }
 
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
         runCatching { hookNotifications(lpparam) }
@@ -66,6 +83,7 @@ object LiquidGlassHook {
                     val view = param.thisObject as? View ?: return@runCatching
                     if (param.args.firstOrNull() !is Drawable) return@runCatching
                     view.background = Ios27Tokens.getNotificationGlass(view.resources)
+                    clipRounded(view)
                     notifStyled[view] = true
                 }.onFailure {
                     XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass notif background: $it")
@@ -83,6 +101,7 @@ object LiquidGlassHook {
                     // Never pass glass into Vivo's setCustomBackground (it stores
                     // and later casts it). Paint it directly instead.
                     view.background = Ios27Tokens.getNotificationGlass(view.resources)
+                    clipRounded(view)
                 }.onFailure {
                     XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass notif update: $it")
                 }

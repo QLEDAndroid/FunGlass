@@ -8,3 +8,9 @@ local.properties
 tools/
 device_dump/
 *.log
+
+# Permanent storage rule: CI artifacts go ONLY to .tmp/latest/
+.tmp/
+.ci-artifact/
+.ci-out/
+out/

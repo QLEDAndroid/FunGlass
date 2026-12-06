@@ -17,6 +17,13 @@
    - Inspect logs in Vector -> Log or `adb logcat -s LSPosed-Bridge`.
    - GitHub CLI may not be in PATH; use full path `"C:\Program Files\GitHub CLI\gh.exe"` for `gh run watch`, `gh run download`, and `gh run list`.
 
+## Storage Hygiene (PERMANENT)
+- Download every CI artifact into the single reusable folder `.tmp/latest/`.
+- Delete `.tmp/latest` (and its contents) before downloading the next APK.
+- Never create `.ci-artifact/`, `.ci-out/`, or `out/`.
+- Never save multi-MB logcat dumps to disk; inspect with `adb logcat -d ... | Select-Object -Last 40` instead.
+- Keep `device_dump/SystemUI.apk` intact for REA evidence.
+
 ## Performance & Lightweight Rules (Vivo V27 5G / Dimensity 7200)
 - **Zero-Lag Budget**: Never allocate drawables, paints, or objects inside `onDraw`, `onLayout`, or scrolling callbacks. Cache `Drawable.ConstantState` or reuse instances.
 - **Blur Discipline**: Default Liquid Glass surfaces to lightweight translucent `LayerDrawable` + 1dp top specular rim (zero GPU blur cost). Only apply Android 15 `RenderEffect.createBlurEffect(...)` on static, non-scrolling panels with a capped radius (`<= 18f`) and always keep it toggleable.

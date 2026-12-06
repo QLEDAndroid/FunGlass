@@ -1,15 +1,12 @@
 package dev.funglass.xposed.kit
 
-import android.app.ActivityManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -17,6 +14,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.TelephonyManager
@@ -33,18 +31,16 @@ import de.robv.android.xposed.XposedBridge
 import dev.funglass.xposed.MainHook
 
 /**
- * Phase 2B: native iOS 27 Control Center view, built fully in code (no XML
- * inflation, so it drops into Vivo SystemUI without resource conflicts).
+ * Phase 2C: native iOS 27 Control Center, 4-column Liquid Glass grid.
  *
- * Layout (1:1 iOS 27):
- *  - top: 2x2 connectivity glass squircle + 2x2 Now Playing glass squircle
- *  - middle: orientation lock + DND circular tiles, brightness + volume
- *    vertical Liquid Glass capsule sliders
- *  - bottom: flashlight / settings / calculator / camera circular quick actions
+ * Layout:
+ *  - Row 1-2: Connectivity 2x2 squircle | Now Playing 2x2 squircle
+ *  - Row 3-4: 2x2 circular toggles | Brightness capsule | Volume capsule
+ *  - Row 5:   Settings / Calculator / Camera / Timer circular tiles
  *
- * All glass surfaces are [IosLiquidGlassDrawable] (AGSL RuntimeShader) on API
- * 33+; drawables are created once and cached in fields. onDraw/touch paths do
- * zero allocations (single cached Paint + RectF).
+ * No outer wrapper background: each module floats directly over the blurred
+ * shade. Glass surfaces are [IosLiquidGlassDrawable] (AGSL) on API 33+, with a
+ * GradientDrawable fallback. onDraw/onLayout paths perform zero allocations.
  */
 class Ios27ControlCenterView(
     context: Context,
@@ -53,18 +49,20 @@ class Ios27ControlCenterView(
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
-    private val hostContext: Context = context
+    private fun dpf(v: Int): Float = v * density
 
     private val airplane = CircleTile(R.drawable.ios_cc_airplane, GlassMode.BLUE)
     private val cellular = CircleTile(R.drawable.ios_cc_cellular, GlassMode.GREEN)
     private val wifi = CircleTile(R.drawable.ios_ic_wifi_4, GlassMode.BLUE)
     private val bluetooth = CircleTile(R.drawable.ios_ic_bluetooth, GlassMode.BLUE)
-    private val orientationLock = CircleTile(R.drawable.ios_cc_lock, GlassMode.BLUE)
+    private val orientationLock = CircleTile(R.drawable.ios_cc_rotate_lock, GlassMode.BLUE)
     private val dnd = CircleTile(R.drawable.ios_cc_moon, GlassMode.BLUE)
     private val flashlight = CircleTile(R.drawable.ios_cc_flashlight, GlassMode.BLUE)
+    private val mirroring = CircleTile(R.drawable.ios_cc_mirror, GlassMode.DARK)
     private val settingsTile = CircleTile(R.drawable.ios_cc_gear, GlassMode.DARK)
     private val calculator = CircleTile(R.drawable.ios_cc_calculator, GlassMode.DARK)
     private val camera = CircleTile(R.drawable.ios_cc_camera, GlassMode.DARK)
+    private val timer = CircleTile(R.drawable.ios_cc_timer, GlassMode.DARK)
 
     private val mediaManager = context.getSystemService(MediaSessionManager::class.java)
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -87,19 +85,212 @@ class Ios27ControlCenterView(
         text = " "
         isSingleLine = true
     }
-    private val playPause = CircleTile(R.drawable.ios_cc_play, GlassMode.DARK, 44)
+    private val playPause = CircleTile(R.drawable.ios_cc_play, GlassMode.DARK, 40)
 
-    private val brightness = Slider()
-    private val volume = Slider()
+    private val brightness = Slider(R.drawable.ios_cc_sun)
+    private val volume = Slider(R.drawable.ios_cc_speaker)
 
-    private inner class CircleTile(iconRes: Int, mode: GlassMode, sizeDp: Int = 56) : FrameLayout(this@Ios27ControlCenterView.hostContext) {
-        private var glass: IosLiquidGlassDrawable? = null
+    init {
+        setPadding(dp(16), dp(4), dp(16), dp(4))
+        clipChildren = false
+        clipToPadding = false
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // --- Rows 1-2: connectivity (2 cols) | now playing (2 cols) ---
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(160)
+            )
+        }
+        top.addView(squircle(connectivityContent(), endMargin = dp(12)))
+        top.addView(squircle(mediaContent()))
+        root.addView(top)
+
+        // --- Rows 3-4: 2x2 toggles (2 cols) | brightness | volume ---
+        val middle = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(196)
+            ).apply { topMargin = dp(12) }
+        }
+        middle.addView(toggleGrid().apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f)
+                .apply { marginEnd = dp(12) }
+        })
+        brightness.layoutParams = LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+        ).apply { marginEnd = dp(12) }
+        volume.layoutParams = LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+        )
+        brightness.onFractionChange = { f -> setBrightness(f) }
+        volume.onFractionChange = { f -> setVolume(f) }
+        middle.addView(brightness)
+        middle.addView(volume)
+        root.addView(middle)
+
+        // --- Row 5: four circular quick actions spanning all 4 columns ---
+        val bottomRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
+            ).apply { topMargin = dp(12) }
+        }
+        val actions = listOf(settingsTile, calculator, camera, timer)
+        actions.forEachIndexed { i, tile ->
+            bottomRow.addView(FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                    .apply {
+                        marginStart = if (i == 0) 0 else dp(6)
+                        marginEnd = if (i == actions.lastIndex) 0 else dp(6)
+                    }
+                addView(tile.apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER)
+                })
+            })
+        }
+        root.addView(bottomRow)
+        addView(root)
+
+        wireConnectivity()
+        wireMedia()
+        wireQuickActions()
+        refreshConnectivityStates()
+    }
+
+    /** Fixed measured height so Vivo's shade never reserves a shorter stock panel. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (View.MeasureSpec.getMode(heightMeasureSpec) != View.MeasureSpec.EXACTLY) {
+            setMeasuredDimension(measuredWidth, dp(CONTENT_HEIGHT_DP))
+        }
+    }
+
+    private fun squircle(content: View, startMargin: Int = 0, endMargin: Int = 0): FrameLayout {
+        val frame = FrameLayout(context)
+        frame.layoutParams = LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.MATCH_PARENT, 2f
+        ).apply {
+            marginStart = startMargin
+            marginEnd = endMargin
+        }
+        frame.setPadding(dp(12), dp(12), dp(12), dp(12))
+        rebuildBackground(frame, GlassMode.DARK, false, dp(28))
+        content.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        frame.addView(content)
+        return frame
+    }
+
+    private fun toggleGrid(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(toggleRow(orientationLock, dnd))
+        addView(toggleRow(flashlight, mirroring).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+        })
+    }
+
+    private fun toggleRow(a: CircleTile, b: CircleTile): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        )
+        addView(toggleCell(a, gapEnd = dp(12)))
+        addView(toggleCell(b))
+    }
+
+    private fun toggleCell(tile: CircleTile, gapEnd: Int = 0): View = FrameLayout(context).apply {
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            .apply { marginEnd = gapEnd }
+        addView(tile.apply {
+            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER)
+        })
+    }
+
+    private fun connectivityContent(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(connectivityRow(airplane, cellular))
+        addView(connectivityRow(wifi, bluetooth).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10)
+        })
+    }
+
+    private fun connectivityRow(a: CircleTile, b: CircleTile): View =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(connectivityCell(a, gapEnd = dp(10)))
+            addView(connectivityCell(b))
+        }
+
+    private fun connectivityCell(tile: CircleTile, gapEnd: Int = 0): View = FrameLayout(context).apply {
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            .apply { marginEnd = gapEnd }
+        addView(tile.apply {
+            layoutParams = FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER)
+        })
+    }
+    private fun mediaContent(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        addView(title.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        })
+        addView(artist.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            addView(CircleTile(R.drawable.ios_cc_prev, GlassMode.DARK, 38).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                    marginEnd = dp(8)
+                }
+                setOnClickListener { mediaController?.transportControls?.skipToPrevious() }
+            })
+            addView(playPause.apply {
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                setOnClickListener { togglePlayback() }
+            })
+            addView(CircleTile(R.drawable.ios_cc_next, GlassMode.DARK, 38).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                    marginStart = dp(8)
+                }
+                setOnClickListener { mediaController?.transportControls?.skipToNext() }
+            })
+        })
+    }
+
+    private inner class CircleTile(
+        iconRes: Int,
+        mode: GlassMode,
+        sizeDp: Int = 56
+    ) : FrameLayout(this@Ios27ControlCenterView.context) {
+        private var active = false
         private val icon: ImageView
-        var active = false
 
         init {
-            val size = dp(sizeDp)
-            layoutParams = LinearLayout.LayoutParams(size, size).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
                 gravity = Gravity.CENTER
             }
             icon = ImageView(context).apply {
@@ -115,7 +306,7 @@ class Ios27ControlCenterView(
             }
             addView(icon)
             setOnTouchListener(BoundlessPress())
-            rebuildBackground(this, mode, false, dp(28))
+            rebuildBackground(this, mode, false, dp(sizeDp / 2))
         }
 
         fun applyActive(on: Boolean) {
@@ -125,11 +316,7 @@ class Ios27ControlCenterView(
         }
 
         override fun setOnClickListener(l: OnClickListener?) {
-            val inner = OnClickListener {
-                l?.onClick(it)
-                // press highlight handled by state
-            }
-            super.setOnClickListener(inner)
+            super.setOnClickListener(OnClickListener { l?.onClick(it) })
         }
     }
 
@@ -149,14 +336,26 @@ class Ios27ControlCenterView(
         }
     }
 
-    private inner class Slider : View(this@Ios27ControlCenterView.hostContext) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt() }
+    /**
+     * Vertical Liquid Glass capsule slider. Active fill rises from the bottom
+     * edge and is clipped by the capsule path, so it stays a continuous liquid
+     * column instead of a detached oval. Icon sits near the bottom and flips
+     * dark/white depending on whether the fill has reached it.
+     */
+    private inner class Slider(iconRes: Int) : View(this@Ios27ControlCenterView.context) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE6FFFFFF.toInt()
+        }
+        private val clip = Path()
         private val rect = RectF()
-        var fraction = 0.5f
+        private val icon: android.graphics.drawable.Drawable? =
+            runCatching { moduleRes.getDrawable(iconRes, null)?.mutate() }.getOrNull()
+        private val iconSize = dp(22)
+        private var fraction = 0.5f
+        private var iconDark = false
         var onFractionChange: (Float) -> Unit = {}
 
         init {
-            layoutParams = LinearLayout.LayoutParams(0, dp(196), 1f)
             setWillNotDraw(false)
             rebuildBackground(this, GlassMode.DARK, false, dp(28))
             setOnTouchListener(BoundlessPress())
@@ -169,13 +368,35 @@ class Ios27ControlCenterView(
             invalidate()
         }
 
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            clip.reset()
+            clip.addRoundRect(
+                RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                dpf(28), dpf(28),
+                Path.Direction.CW
+            )
+        }
+
         override fun onDraw(canvas: Canvas) {
-            val r = dp(24).toFloat()
-            val inset = dp(8).toFloat()
-            val bottom = height - inset
-            val top = inset + (height - 2 * inset) * (1f - fraction)
-            rect.set(inset, top, width - inset, bottom)
-            canvas.drawRoundRect(rect, r, r, paint)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val fillTop = h * (1f - fraction)
+            canvas.save()
+            canvas.clipPath(clip)
+            canvas.drawRect(0f, fillTop, w, h, fillPaint)
+            canvas.restore()
+
+            val d = icon ?: return
+            val left = (w - iconSize) / 2f
+            val top = h - dpf(20) - iconSize
+            d.setBounds(left.toInt(), top.toInt(), (left + iconSize).toInt(), (top + iconSize).toInt())
+            val dark = fillTop <= top + iconSize / 2f
+            if (dark != iconDark) {
+                iconDark = dark
+                runCatching { d.setTint(if (dark) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()) }
+            }
+            d.draw(canvas)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -213,135 +434,6 @@ class Ios27ControlCenterView(
                 setColor(if (active) Ios27Tokens.GLASS_ACTIVE_BLUE else Ios27Tokens.GLASS_INACTIVE_DARK)
             }
         }
-    }
-
-    init {
-        setPadding(dp(16), dp(16), dp(16), dp(20))
-        rebuildBackground(this, GlassMode.DARK, false, dp(30))
-
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        // --- top row: connectivity + now playing ---
-        val top = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(168)
-            )
-        }
-        top.addView(squircle(connectivityContent()))
-        top.addView(squircle(mediaContent()))
-
-        // --- middle row: lock + dnd + vertical sliders ---
-        val middle = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(196)
-            )
-        }
-        val tiles = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.1f)
-        }
-        tiles.addView(orientationLock)
-        tiles.addView(dnd)
-        middle.addView(tiles)
-        brightness.onFractionChange = { f -> setBrightness(f) }
-        volume.onFractionChange = { f -> setVolume(f) }
-        volume.applyFraction(readVolumeFraction())
-        middle.addView(brightness)
-        middle.addView(volume)
-
-        // --- bottom row: quick actions ---
-        val bottomRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        listOf(flashlight, settingsTile, calculator, camera).forEach { bottomRow.addView(it) }
-        (bottomRow.layoutParams as LinearLayout.LayoutParams).weight = 1f
-
-        root.addView(top)
-        root.addView(middle)
-        root.addView(bottomRow)
-        addView(root)
-
-        wireConnectivity()
-        wireMedia()
-        wireQuickActions()
-        refreshConnectivityStates()
-        brightness.applyFraction(readBrightnessFraction())
-    }
-
-    private fun squircle(content: View): FrameLayout {
-        val frame = FrameLayout(context)
-        frame.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-        frame.setPadding(dp(14), dp(14), dp(14), dp(14))
-        rebuildBackground(frame, GlassMode.DARK, false, dp(33))
-        content.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        frame.addView(content)
-        return frame
-    }
-
-    private fun connectivityContent(): View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-            addView(airplane)
-            addView(cellular)
-        })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-            addView(wifi)
-            addView(bluetooth)
-        })
-    }
-
-    private fun mediaContent(): View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        addView(title.apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        })
-        addView(artist.apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-            addView(CircleTile(R.drawable.ios_cc_prev, GlassMode.DARK, 44).apply {
-                setOnClickListener { mediaController?.transportControls?.skipToPrevious() }
-            })
-            addView(playPause.apply {
-                setOnClickListener { togglePlayback() }
-            })
-            addView(CircleTile(R.drawable.ios_cc_next, GlassMode.DARK, 44).apply {
-                setOnClickListener { mediaController?.transportControls?.skipToNext() }
-            })
-        })
     }
 
     private fun wireConnectivity() {
@@ -404,6 +496,11 @@ class Ios27ControlCenterView(
                 dnd.applyActive(on)
             }
         }
+        mirroring.setOnClickListener {
+            runCatching {
+                launch(Intent(Settings.ACTION_CAST_SETTINGS))
+            }
+        }
     }
 
     private fun refreshConnectivityStates() {
@@ -435,7 +532,7 @@ class Ios27ControlCenterView(
             }
         }
         runCatching {
-            mediaManager?.addOnActiveSessionsChangedListener(listener, null as ComponentName?)
+            mediaManager?.addOnActiveSessionsChangedListener(listener, null as android.content.ComponentName?)
             bindMedia(mediaManager?.getActiveSessions(null)?.firstOrNull())
         }.onFailure {
             XposedBridge.log("${MainHook.TAG} ERROR: CC media sessions: $it")
@@ -517,23 +614,24 @@ class Ios27ControlCenterView(
             )
         }
     }
+
     private fun wireQuickActions() {
-        flashlight.setOnClickListener {
-            toggleTorch()
-        }
+        flashlight.setOnClickListener { toggleTorch() }
         settingsTile.setOnClickListener {
-            runCatching {
-                launch(Intent(android.provider.Settings.ACTION_SETTINGS))
-            }
+            runCatching { launch(Intent(Settings.ACTION_SETTINGS)) }
         }
         calculator.setOnClickListener {
-            runCatching {
-                resolveLaunchable("com.vivo.calculator")?.let { launch(it) }
-            }
+            runCatching { resolveLaunchable("com.vivo.calculator")?.let { launch(it) } }
         }
         camera.setOnClickListener {
+            runCatching { launch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
+        }
+        timer.setOnClickListener {
             runCatching {
-                launch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+                val direct = launch(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+                if (!direct) {
+                    resolveLaunchable("com.vivo.deskclock")?.let { launch(it) }
+                }
             }
         }
     }
@@ -565,7 +663,8 @@ class Ios27ControlCenterView(
 
     private fun resolveLaunchable(pkg: String): Intent? = runCatching {
         val pm = context.packageManager
-        for (name in listOf(pkg, "com.google.android.calculator", "com.android.calculator2")) {
+        for (name in listOf(pkg, "com.google.android.calculator", "com.android.calculator2",
+                "com.android.deskclock", "com.google.android.deskclock")) {
             pm.getLaunchIntentForPackage(name)?.let {
                 return it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -576,7 +675,6 @@ class Ios27ControlCenterView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         runCatching {
-            BackdropBlur.apply(this, dp(14))
             refreshConnectivityStates()
             volume.applyFraction(readVolumeFraction())
             brightness.applyFraction(readBrightnessFraction())
@@ -593,9 +691,8 @@ class Ios27ControlCenterView(
     }
 
     companion object {
+        private const val CONTENT_HEIGHT_DP = 464
         private val PRESSED_STATE = intArrayOf(android.R.attr.state_pressed)
         private val EMPTY_STATE = intArrayOf()
     }
 }
-
-
