@@ -73,7 +73,11 @@ class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
     private fun setFloat(name: String, vararg values: Float) {
         val s = shader ?: return
         if (shaderFailed) return
-        runCatching { s.setFloatUniform(name, *values) }.onFailure { shaderFailed = true }
+        if (values.isEmpty()) return
+        runCatching {
+            if (values.size == 1) s.setFloatUniform(name, values[0])
+            else s.setFloatUniform(name, values)
+        }.onFailure { shaderFailed = true }
     }
 
     init {
