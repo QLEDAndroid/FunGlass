@@ -3,6 +3,12 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Device Test - Phase 1 iOS 27 Status Bar (2026-12-06)
+- Commit cfa6479 + compile fix 5b7aa0f: ENABLE_INSPECTOR = false (zero inspection overhead), StatusBarIconsHook resource map (Wi-Fi 0-4, signal 0-4, alarm/DND/BT, 5G/4G/LTE badges), and VivoBatteryMeterView iOS pill (BatteryPillDrawable, cached paints, Ios27Tokens semantic colors).
+- GitHub Actions run 47589617963 green; artifact FunGlass-debug-apk installed via db install -r (in-place, stable keystore).
+- Reloaded SystemUI via pkill -f com.android.systemui; logs confirm Phase1 ImageView setters hooked, Phase1 VivoBatteryMeterView hooked, Phase1 resource replacements applied: 6/69, and Battery pill installed (3x).
+- Zero [FunGlass] ERROR lines, zero SystemUI crashes/ANR, zero new [INSPECT] lines after disable; SystemUI PID stayed alive.
+- Note: resource-name match is 6/69 on Vivo's actual drawable names, so most swaps flow through the post-attach setImageResource/setImageDrawable hooks; VoLTE icon replacement still pending.
 ### Device Test - Phase 0 Discovery Run 1 (2026-12-06)
 - Installed `app-debug.apk` (`dev.funglass.xposed`) on vivo V2231 via `adb install -r`; reloaded SystemUI with `adb shell su -c "pkill -f com.android.systemui"`.
 - Module load confirmed: `[FunGlass] Hooking com.android.systemui` + `Inspector attached=true maxEntries=80`.
