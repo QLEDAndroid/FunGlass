@@ -3,6 +3,13 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Phase 2C - iOS 27 4-Column Control Center + Funtouch QS Cleanup + Storage Hygiene (2026-12-06)
+- Removed outer wrapper background: every Control Center module now floats directly over the shade.
+- Strict 4-column grid (16dp outer horizontal padding, 12dp gutters): connectivity 2x2 squircle (28dp radius, 12dp inner padding, 10dp circular-button gap), Now Playing 2x2, 2x2 circular Liquid Glass toggles (Rotation Lock, Focus/DND, Flashlight, Mirroring), two full-width vertical Liquid Glass capsule sliders (Brightness/Volume) with `clipPath` bottom-rising fill + centered Sun/Speaker icons that flip tint over the fill, and 4 circular action tiles (Settings, Calculator, Camera, Timer).
+- `IosControlCenterHook`: hides stock QuickQS 6-circle row, brightness bar + Auto button, date/data-usage header, pagination pager/footer (`header`, `date`, `quick_qs_panel_tile_layout`, `qs_pager`, `tile_page`, `footer`, `manage_text` + class sweeps); panel forced `WRAP_CONTENT`, injected view measured height + top/bottom margins stop notification overlap.
+- `LiquidGlassHook`: notification row/background gets rounded `ViewOutlineProvider` (23dp, `clipToOutline`) so Vivo inner views cannot paint square corners.
+- Storage hygiene: deleted `.tmp`, `.ci-artifact`, `.ci-out`, `out` bloat (~200 MB, `device_dump/SystemUI.apk` kept); `AGENTS.md` permanent rule: CI artifacts only in single reusable `.tmp/latest/`, deleted before each next download, no multi-MB logcat dumps on disk.
+- Device verify (commit `6c8b056`, CI run 47650471754): APK installed via `adb install -r`, SystemUI reloaded via `pkill`, CC opened/collapsed via `cmd statusbar`; logs show `Ios27ControlCenterView injected into QuickQSPanel` + `attached`, stock date/header/footer/manage_text hidden; zero `[FunGlass] ERROR`, zero FATAL EXCEPTION.
 
 ### Fixed - Phase 2B Control Center injection on device (2026-12-06)
 - `IosControlCenterHook`: Vivo plugin QS classes (`QuickQSPanel`, `QuickStatusBarHeader`) are not resolvable at `handleLoadPackage`, so class-target hooks never fired. Added one `View.onAttachedToWindow` hook routing by concrete class name (`contains("QuickQSPanel")` -> full inject, `QuickStatusBarHeader` -> hide, `QSPanel`/`NotificationsQuickSettingsContainer` -> hide stock + lazy retry). All callbacks `runCatching`, injection stays `post {}` + idempotent tag, ancestor guard prevents duplicate views.
