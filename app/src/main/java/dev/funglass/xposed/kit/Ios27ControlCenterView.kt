@@ -182,7 +182,7 @@ class Ios27ControlCenterView(
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                     val f = 1f - (event.y / height.toFloat())
-                    setFraction(f)
+                    applyFraction(f)
                     onFractionChange(fraction)
                     return true
                 }
