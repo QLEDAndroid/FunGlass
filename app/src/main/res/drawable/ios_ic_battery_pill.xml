@@ -1,16 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="26dp"
-    android:height="13dp"
-    android:viewportWidth="28"
-    android:viewportHeight="14">
-    <path
-        android:fillColor="#59FFFFFF"
-        android:pathData="M3.5,1h18c1.93,0 3.5,1.57 3.5,3.5v5c0,1.93 -1.57,3.5 -3.5,3.5h-18C1.57,13 0,11.43 0,9.5v-5C0,2.57 1.57,1 3.5,1z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M3.5,2.2h16c1.27,0 2.3,1.03 2.3,2.3v5c0,1.27 -1.03,2.3 -2.3,2.3h-16C2.23,11.8 1.2,10.77 1.2,9.5v-5C1.2,3.23 2.23,2.2 3.5,2.2z" />
-    <path
-        android:fillColor="#80FFFFFF"
-        android:pathData="M26,4.8c0.8,0.2 1.4,1 1.4,2.2s-0.6,2 -1.4,2.2V4.8z" />
+    android:width="27.0dp"
+    android:height="13.0dp"
+    android:viewportWidth="29.333"
+    android:viewportHeight="13.666">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 0.000 6.400 C 0.000 4.159 0.000 3.039 0.436 2.184 C 0.819 1.431 1.431 0.819 2.184 0.436 C 3.039 0.000 4.159 0.000 6.400 0.000 H 19.933 C 22.173 0.000 23.293 0.000 24.149 0.436 C 24.901 0.819 25.513 1.431 25.897 2.184 C 26.333 3.039 26.333 4.159 26.333 6.400 V 7.266 C 26.333 9.507 26.333 10.627 25.897 11.482 C 25.513 12.235 24.901 12.847 24.149 13.230 C 23.293 13.666 22.173 13.666 19.933 13.666 H 6.400 C 4.159 13.666 3.039 13.666 2.184 13.230 C 1.431 12.847 0.819 12.235 0.436 11.482 C 0.000 10.627 0.000 9.507 0.000 7.266 V 6.400 Z" />
+    <path android:fillColor="#66FFFFFF" android:pathData="M 27.333 4.333 V 9.333 C 27.934 9.195 29.333 8.083 29.333 6.833 C 29.333 5.583 27.934 4.470 27.333 4.333 Z" />
 </vector>

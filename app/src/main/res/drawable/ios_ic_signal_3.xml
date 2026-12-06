@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="18dp"
-    android:height="12dp"
-    android:viewportWidth="22"
-    android:viewportHeight="14">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M2,9.4h2.4c0.6,0 1,0.4 1,1V13c0,0.6 -0.4,1 -1,1H2c-0.6,0 -1,-0.4 -1,-1v-2.6c0,-0.6 0.4,-1 1,-1z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M7.2,6.7h2.4c0.6,0 1,0.4 1,1V13c0,0.6 -0.4,1 -1,1H7.2c-0.6,0 -1,-0.4 -1,-1V7.7c0,-0.6 0.4,-1 1,-1z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M12.4,3.9h2.4c0.6,0 1,0.4 1,1V13c0,0.6 -0.4,1 -1,1h-2.4c-0.6,0 -1,-0.4 -1,-1V4.9c0,-0.6 0.4,-1 1,-1z" />
-    <path android:fillColor="#4DFFFFFF" android:pathData="M17.6,1.0H20c0.6,0 1,0.4 1,1V13c0,0.6 -0.4,1 -1,1h-2.4c-0.6,0 -1,-0.4 -1,-1V2c0,-0.6 0.4,-1 1,-1z" />
+    android:width="18.0dp"
+    android:height="12.0dp"
+    android:viewportWidth="20.334"
+    android:viewportHeight="13.667">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 0.000 9.000 C 0.000 8.080 0.747 7.334 1.667 7.334 V 7.334 C 2.588 7.334 3.334 8.080 3.334 9.000 V 12.000 C 3.334 12.921 2.588 13.667 1.667 13.667 V 13.667 C 0.747 13.667 0.000 12.921 0.000 12.000 V 9.000 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 5.667 6.664 C 5.667 5.743 6.413 4.997 7.334 4.997 V 4.997 C 8.254 4.997 9.000 5.743 9.000 6.664 V 12.000 C 9.000 12.921 8.254 13.667 7.334 13.667 V 13.667 C 6.413 13.667 5.667 12.921 5.667 12.000 V 6.664 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 11.334 4.334 C 11.334 3.413 12.080 2.667 13.000 2.667 V 2.667 C 13.921 2.667 14.667 3.413 14.667 4.334 V 12.000 C 14.667 12.921 13.921 13.667 13.000 13.667 V 13.667 C 12.080 13.667 11.334 12.921 11.334 12.000 V 4.334 Z" />
+    <path android:fillColor="#4DFFFFFF" android:pathData="M 17.000 1.667 C 17.000 0.747 17.746 0.000 18.667 0.000 V 0.000 C 19.587 0.000 20.334 0.747 20.334 1.667 V 12.000 C 20.334 12.921 19.587 13.667 18.667 13.667 V 13.667 C 17.746 13.667 17.000 12.921 17.000 12.000 V 1.667 Z" />
 </vector>

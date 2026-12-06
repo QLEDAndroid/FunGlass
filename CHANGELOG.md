@@ -3,6 +3,14 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Added — Apple-Exact Tokens + Official Status Bar Vectors (2026-12-06)
+- `Ios27Tokens`: Apple Figma Kit exact values — System Blue `#0088FF`, Destructive Red `#FF383C`, Liquid Glass active blue `0xCC0088FF`, radii 33dp (CC tiles) / 25dp (glass buttons) / 23dp + 26dp (notifications).
+- `StatusBarIconsHook`: all three status-bar groups render official extracted Apple vectors:
+  - **Battery (`VivoBatteryMeterView`)**: solid 27×13dp iOS 27 capsule via `BatteryPillDrawable` (translucent track + proportional solid fill `#30D158` charging / `#FFFFFFFF` normal / `#FF9F0A` low-power / `#FF453A` ≤20%, right terminal nub, centered bold digits without `%`, black text over bright fill, view forced VISIBLE + lazy pill creation).
+  - **Cellular (`SignalDrawable.draw`)**: official `ios_ic_signal_0..4` from live level (DarkIconDispatcher tint preserved), 4-bar fallback.
+  - **Wi-Fi (`ModernStatusBarWifiView` / `wifi_signal`)**: official `ios_ic_wifi_0..4` with `imageTintList`/colorFilter preserved through `swapToKit`.
+- Bundled pixel-exact Apple vectors `ios_ic_signal_0..4`, `ios_ic_wifi_0..4`, `ios_ic_battery_pill`, `ios_ic_faceid` + `docs/IOS27_APPLE_EXTRACTED_SPECS.md`.
+- `ROADMAP.md`: added Phase 5 — Built-in iOS 27 Apps Suite (`<activity-alias>` per-app toggles; Tier 1 Calculator/Notes/Clock/Voice Memos, Tier 2 Weather/Calendar/Files/Gallery, Tier 3 Settings/Phone/Camera with SmoothCam-style `CONTROL_ZOOM_RATIO` fluid zoom; reuse `apple_ios27_app_icons_webp/`).
 ### Device Test - Phase 1 iOS 27 Status Bar (2026-12-06)
 - Commit cfa6479 + compile fix 5b7aa0f: ENABLE_INSPECTOR = false (zero inspection overhead), StatusBarIconsHook resource map (Wi-Fi 0-4, signal 0-4, alarm/DND/BT, 5G/4G/LTE badges), and VivoBatteryMeterView iOS pill (BatteryPillDrawable, cached paints, Ios27Tokens semantic colors).
 - GitHub Actions run 47589617963 green; artifact FunGlass-debug-apk installed via `adb install -r` (in-place, stable keystore).

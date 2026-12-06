@@ -8,6 +8,7 @@ import android.content.res.Resources
 import android.content.res.XModuleResources
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
@@ -131,6 +132,8 @@ object StatusBarIconsHook {
     private val replacing = ThreadLocal<Boolean>()
 
     private val kitStates = ConcurrentHashMap<Int, Drawable.ConstantState>()
+    /** Cached official Apple vector Drawables for cellular signal (drawn via SignalDrawable.draw). */
+    private val signalVectors = ConcurrentHashMap<Int, Drawable>()
     @Volatile private var wifiStateLevels: Map<Drawable.ConstantState, Int>? = null
     @Volatile private var signalStateLevels: Map<Drawable.ConstantState, Int>? = null
     @Volatile private var badgeStateLevels: Map<Drawable.ConstantState, Int>? = null
@@ -212,7 +215,11 @@ object StatusBarIconsHook {
                         }.getOrNull() ?: runCatching {
                             (XposedHelpers.getObjectField(drawable, "mPaint") as? Paint)?.color
                         }.getOrNull() ?: 0xFFFFFFFF.toInt()
-                        IosSignalBars.draw(canvas, drawable.bounds, level, tint)
+                        val drewOfficial = drawOfficialSignal(canvas, drawable.bounds, level, tint)
+                        if (!drewOfficial) {
+                            // Fallback: hand-drawn 4-bar geometry if module vectors unavailable.
+                            IosSignalBars.draw(canvas, drawable.bounds, level, tint)
+                        }
                         param.setResult(null) // skip stock AOSP triangle/rect rendering
                     }.onFailure { XposedBridge.log("${MainHook.TAG} SignalDrawable draw error: $it") }
                 }
@@ -224,6 +231,19 @@ object StatusBarIconsHook {
         }
         XposedBridge.log("${MainHook.TAG} Phase1 SignalDrawable.draw hooked (${hookedDraw.size})")
     }
+    /** Draws official Apple iOS 27 signal vectors; false if unavailable. */
+    private fun drawOfficialSignal(canvas: Canvas, bounds: Rect, level: Int, tint: Int): Boolean {
+        val modRes = moduleRes ?: return false
+        val kitId = signalKitId(level)
+        val d = signalVectors.getOrPut(kitId) {
+            runCatching { modRes.getDrawable(kitId, null) }.getOrNull() ?: return false
+        }
+        d.setBounds(bounds)
+        d.setTint(tint)
+        d.draw(canvas)
+        return true
+    }
+
 
     /**
      * Cached renderer for 4 thick, rounded, ascending iOS-proportioned bars.
@@ -580,9 +600,13 @@ object StatusBarIconsHook {
             runCatching { modRes.getDrawable(kitId, null)?.constantState }.getOrNull() ?: return
         }
         val drawable = runCatching { state.newDrawable(modRes) }.getOrNull() ?: return
+        val tintList = view.imageTintList
+        val oldFilter = view.drawable?.colorFilter
         replacing.set(true)
         try {
             view.setImageDrawable(drawable)
+            if (tintList != null) view.imageTintList = tintList
+            else oldFilter?.let { filter -> view.imageTintList = null; drawable.colorFilter = filter }
         } finally {
             replacing.set(false)
         }
@@ -609,7 +633,11 @@ object StatusBarIconsHook {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     runCatching {
                         val view = param.thisObject as? View ?: return
-                        val pill = pillByView[view] ?: return
+                        val pill = pillByView[view] ?: BatteryPillDrawable(view.resources.displayMetrics.density).also {
+                            pillByView[view] = it
+                            it.setBatteryState(readBatteryPercent(view.context), readCharging(view.context), readPowerSave(view.context))
+                        }
+                        if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
                         val canvas = param.args[0] as? Canvas ?: return
                         if (view.width <= 0 || view.height <= 0) return
                         pill.setDarkMode(view.resources.configuration.isNightModeActive)
@@ -667,6 +695,7 @@ object StatusBarIconsHook {
     }
 
     private fun installBatteryPill(view: View) {
+        view.visibility = View.VISIBLE
         val pill = pillByView[view] ?: BatteryPillDrawable(view.resources.displayMetrics.density)
             .also { pillByView[view] = it }
         runCatching { (view as? ImageView)?.setImageDrawable(null) }

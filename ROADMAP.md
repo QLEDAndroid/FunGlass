@@ -11,6 +11,7 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 | Phase 2: Liquid Glass QS & Notifications | `com.android.systemui` | Translucent frosted tiles, specular top rims, native Android 15 blur, glass cards | Planned |
 | Phase 3: Lockscreen Polish | `com.android.systemui` | iOS-style bold SF lockscreen clock/date, glass bottom shortcuts, clean notifications | Planned |
 | Phase 4: Launcher & Companion UI | `com.bbk.launcher2` & App | Glass dock pill, blurred folders, and in-app toggles/sliders in FunGlass app | Planned |
+| Phase 5: Built-in iOS 27 Apps Suite | `com.android.systemui` & system apps | Real iOS 27 app UIs via `<activity-alias>` per-app toggles (Tier 1-3) + SmoothCam fluid zoom | Planned |
 
 ## Phase 0  ERuntime Discovery & CI Baseline
 - [x] Scaffold Gradle + Kotlin + Xposed API 82 starter project
@@ -31,6 +32,8 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] Map cellular signal levels (`0`–`4`) and network badges (`5G`, `4G`, `LTE`) to iOS 27 vectors
 - [x] Replace alarm, Bluetooth, and DND status icons (VoLTE pending live resource name)
 - [x] Hook Vivo's battery view to render iOS horizontal pill with centered percentage & charging indicator
+- [x] Adopt Apple Figma Kit exact tokens in `Ios27Tokens` (`#0088FF` blue, `#FF383C` red, 33dp tile / 25dp button / 23dp+26dp notification radii)
+- [x] Render official extracted `ios_ic_signal_0..4` / `ios_ic_wifi_0..4` vectors in all three status-bar groups (battery 27x13dp capsule, cellular, Wi-Fi with DarkIconDispatcher tint preserved)
 - [ ] Tune status bar padding, icon spacing, and left-aligned bold San Francisco clock
 
 ## Phase 2  ELiquid Glass Control Center & Notifications
@@ -49,6 +52,16 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [ ] Build companion UI in `MainActivity.kt` with per-feature toggles (Inspector, Status Bar, Battery Pill, Liquid Glass QS, Blur Radius)
 - [ ] Wire `XSharedPreferences` (world-readable via LSPosed/Vector `MODE_WORLD_READABLE`) so settings apply on SystemUI reload without rebuilding
 
+## Phase 5 ・Built-in iOS 27 Apps Suite
+Replace Android default apps with real iOS 27 UI using `<activity-alias>` per-app toggles so each app can be enabled/disabled independently without touching the real Activity.
+
+- [ ] **Tier 1 — Core Utilities**: Calculator, Notes, Clock, Voice Memos (real iOS 27 layout + SF typography + Liquid Glass controls)
+- [ ] **Tier 2 — Information**: Weather, Calendar, Files, Gallery (iOS 27 list/grid styling + glass headers)
+- [ ] **Tier 3 — System**: Settings, Phone, Camera (real iOS 27 UI; Camera with **SmoothCam-style fluid zoom** driven by `CONTROL_ZOOM_RATIO` for buttery 0.5x-10x pinch-zoom)
+- [ ] Register `<activity-alias>` per app in `AndroidManifest.xml` so each replacement is individually toggleable; default disabled, enabled per-user
+- [ ] Bundle the 94 extracted Apple iOS 27 system app icons from `apple_ios27_app_icons_webp/` into `mipmap-xxxhdpi` for 1:1 icon fidelity
+- [ ] Reuse `Ios27Tokens` colors (`#0088FF` / `#FF383C`) and corner radii (`33dp` tiles / `25dp` buttons / `23-26dp` cards) across every Tier UI
+- [ ] Verify zero SystemUI crashes / ANR with all three tiers enabled on Vivo V27 5G
 ## Agent Tracking Rules
 - Update checkboxes in this file on every merged feature.
 - Log every build/test milestone and Vivo device finding in `CHANGELOG.md`.

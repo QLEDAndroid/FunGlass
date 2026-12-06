@@ -1,4 +1,4 @@
-﻿package dev.funglass.xposed.kit
+package dev.funglass.xposed.kit
 
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,11 +12,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 
 /**
- * 1:1 iOS 27 solid horizontal battery pill.
+ * 1:1 iOS 27 solid horizontal battery pill (Apple Figma Kit exact geometry).
  *
- * 25dp x 12.5dp rounded body (3.5dp radius) + 1.5dp x 4dp right terminal nub.
- * Translucent rounded track + SOLID proportional fill clipped to the capsule.
- * Bold centered percentage number WITHOUT '%'.
+ * 27dp x 13dp solid rounded capsule (6.5dp radius = height/2) + 2dp x 5dp right
+ * terminal nub with 1dp gap. Translucent rounded track + SOLID proportional
+ * fill clipped to the capsule. Bold centered percentage number WITHOUT '%'.
  *
  * Every paint / rect / path is created once. onDraw() only mutates cached
  * fields (paint colors, rect coords, path reset), so status-bar redraws stay
@@ -24,13 +24,13 @@ import android.graphics.drawable.Drawable
  */
 class BatteryPillDrawable(private val density: Float) : Drawable() {
 
-    private val bodyW = 25f * density
-    private val bodyH = 12.5f * density
-    private val capW = 1.5f * density
-    private val capH = 4f * density
-    private val radius = 3.5f * density
-    private val gap = 0.75f * density
-    private val textSize = 9.5f * density
+    private val bodyW = 27f * density
+    private val bodyH = 13f * density
+    private val capW = 2f * density
+    private val capH = 5f * density
+    private val radius = bodyH / 2f   // 6.5dp full capsule
+    private val gap = 1f * density
+    private val textSize = 10f * density
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -172,5 +172,3 @@ class BatteryPillDrawable(private val density: Float) : Drawable() {
         const val NUB_COLOR = 0x73FFFFFF
     }
 }
-
-
