@@ -1,4 +1,4 @@
-# FunGlass — AI Agent / Codex Instructions
+﻿# FunGlass — AI Agent / Codex Instructions
 
 ## Target Device & Environment
 - **Device**: Vivo V27 5G (`vivo V2231`, MediaTek Dimensity 7200 / MT6886)
@@ -14,6 +14,7 @@
    - Install via `adb install -r app-debug.apk`.
    - Reload SystemUI without losing temp root: `adb shell su -c "pkill -f com.android.systemui"`.
    - Inspect logs in Vector -> Log or `adb logcat -s LSPosed-Bridge`.
+   - GitHub CLI may not be in PATH; use full path `"C:\Program Files\GitHub CLI\gh.exe"` for `gh run watch`, `gh run download`, and `gh run list`.
 
 ## Performance & Lightweight Rules (Vivo V27 5G / Dimensity 7200)
 - **Zero-Lag Budget**: Never allocate drawables, paints, or objects inside `onDraw`, `onLayout`, or scrolling callbacks. Cache `Drawable.ConstantState` or reuse instances.
@@ -27,7 +28,10 @@ When the Vivo V27 5G is connected via ADB, you are ONLY allowed to run these com
 - `adb devices`
 - `adb install -r <path-to-app-debug.apk>` (ONLY for package `dev.funglass.xposed`)
 - `adb shell su -c "pkill -f com.android.systemui"` (reload SystemUI without losing temp root)
+- `adb shell cmd statusbar expand-settings` (open Control Center; adb full path is `C:\adb\adb.exe`)
+- `adb shell cmd statusbar collapse` (close Control Center)
 - Read-only inspection: `adb logcat -d`, `adb shell pm path ...`, `adb shell uiautomator dump /sdcard/ui.xml`, and `adb pull`
+- One-time exception (user-authorized): `adb uninstall dev.funglass.xposed` ONLY when the installed module APK predates the committed debug keystore (`keystore/funglass-debug.jks`) and `adb install -r` fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. After that single uninstall every build shares one signature and `adb install -r` upgrades in place.
 
 STRICTLY FORBIDDEN (never run under any circumstance):
 - NEVER run `adb reboot`, `adb reboot bootloader`, `adb reboot recovery`, or `su -c reboot` (full reboot wipes RootMyVivo temp root).
