@@ -48,6 +48,8 @@ object IosControlCenterHook {
     private val injected = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
 
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
+        runCatching { hookViewAttach(lpparam) }
+            .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC view attach: $it") }
         runCatching { hookPanel(QUICK_QS, lpparam, full = true) }
             .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC panel $QUICK_QS: $it") }
         for (name in arrayOf(QS_PANEL, VIVO_QS_PANEL)) {
@@ -58,6 +60,53 @@ object IosControlCenterHook {
             .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC header: $it") }
         runCatching { hookContainer(lpparam) }
             .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it") }
+    }
+
+    /**
+     * QSPanel/QuickQSPanel live in the Vivo plugin class loader and do not
+     * declare onAttachedToWindow themselves, so hooking that method on those
+     * classes never fires. Hook View.onAttachedToWindow once and route by the
+     * concrete class name. Filter is a cheap string check, wrapped in runCatching.
+     */
+    private fun hookViewAttach(lpparam: XC_LoadPackage.LoadPackageParam) {
+        XposedBridge.hookAllMethods(View::class.java, "onAttachedToWindow", object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    val view = param.thisObject as? ViewGroup ?: return@runCatching
+                    val name = view.javaClass.name
+                    when {
+                        name.contains("QuickQSPanel") -> view.post {
+                            runCatching { injectInto(view) }
+                                .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC qqs attach: $it") }
+                        }
+                        name.contains("QuickStatusBarHeader") -> view.post {
+                            runCatching {
+                                if (view.tag != TAG_HIDDEN) {
+                                    view.tag = TAG_HIDDEN
+                                    view.visibility = View.GONE
+                                    XposedBridge.log("${MainHook.TAG} CC hid stock header")
+                                }
+                            }.onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC hide header: $it") }
+                        }
+                        name.contains("QSPanel") -> view.post {
+                            runCatching {
+                                hideStockChildren(view)
+                                lazyInjectQuickQs(view)
+                            }.onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC qs attach: $it") }
+                        }
+                        name.contains("NotificationsQuickSettingsContainer") -> view.post {
+                            runCatching {
+                                hideById(view, "header")
+                                lazyInjectQuickQs(view)
+                            }.onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC container attach: $it") }
+                        }
+                    }
+                }.onFailure {
+                    XposedBridge.log("${MainHook.TAG} ERROR: CC view hook: $it")
+                }
+            }
+        })
+        XposedBridge.log("${MainHook.TAG} CC view attach hooked (View.onAttachedToWindow)")
     }
 
     private fun hookPanel(name: String, lpparam: XC_LoadPackage.LoadPackageParam, full: Boolean) {
@@ -192,6 +241,7 @@ object IosControlCenterHook {
             return
         }
         if (panel.findViewWithTag<View>(TAG_CC) != null) return
+        if (hasCcAncestor(panel)) return
         val already = synchronized(injected) { injected[panel] != null }
         if (already) return
         synchronized(injected) { injected[panel] = true }
@@ -247,6 +297,15 @@ object IosControlCenterHook {
             XposedBridge.log("${MainHook.TAG} ERROR: CC hide children: $it")
         }
     }
+
+    private fun hasCcAncestor(view: View): Boolean = runCatching {
+        var p = view.parent
+        while (p is View) {
+            if ((p as View).findViewWithTag<View>(TAG_CC) != null) return true
+            p = (p as View).parent
+        }
+        false
+    }.getOrDefault(false)
 
     private fun containsQuickQs(view: View): Boolean = runCatching {
         if (view.javaClass.name.contains("QuickQSPanel")) return true
