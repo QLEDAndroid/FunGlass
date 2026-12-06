@@ -226,7 +226,7 @@ class Ios27ControlCenterOverlay(
     }
 
     private fun blurEnabled(): Boolean = runCatching {
-        Settings.Global.getInt(contentResolver, "funglass_cc_blur", 1) != 0
+        Settings.Global.getInt(context.contentResolver, "funglass_cc_blur", 1) != 0
     }.getOrDefault(true)
 
     private fun applyBackdropBlur() {
