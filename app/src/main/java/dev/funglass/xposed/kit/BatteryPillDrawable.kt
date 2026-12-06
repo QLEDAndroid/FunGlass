@@ -1,8 +1,10 @@
-package dev.funglass.xposed.kit
+﻿package dev.funglass.xposed.kit
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
@@ -10,148 +12,165 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 
 /**
- * 1:1 iOS 27 horizontal battery pill (26dp x 12.5dp body + 1.5dp x 4dp right cap).
+ * 1:1 iOS 27 solid horizontal battery pill.
  *
- * All paints / rects are created once. onDraw() only reuses cached objects and cached text,
- * so status-bar redraws stay allocation-free.
+ * 25dp x 12.5dp rounded body (3.5dp radius) + 1.5dp x 4dp right terminal nub.
+ * Translucent rounded track + SOLID proportional fill clipped to the capsule.
+ * Bold centered percentage number WITHOUT '%'.
+ *
+ * Every paint / rect / path is created once. onDraw() only mutates cached
+ * fields (paint colors, rect coords, path reset), so status-bar redraws stay
+ * allocation-free on the Dimensity 7200.
  */
-class BatteryPillDrawable(density: Float) : Drawable() {
+class BatteryPillDrawable(private val density: Float) : Drawable() {
 
-    private val bodyW = 26f * density
+    private val bodyW = 25f * density
     private val bodyH = 12.5f * density
     private val capW = 1.5f * density
     private val capH = 4f * density
     private val radius = 3.5f * density
-    private val gap = 1f * density
-    private val strokeW = 1.1f * density
-    private val textSize = 9f * density
+    private val gap = 0.75f * density
+    private val textSize = 9.5f * density
 
-    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = strokeW
-        strokeJoin = Paint.Join.ROUND
-        color = 0xFFFFFFFF.toInt()
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = TRACK_DARK
     }
-
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFFFFFFFF.toInt()
+        color = Ios27Tokens.BATTERY_NORMAL
     }
-
+    private val nubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = NUB_COLOR
+    }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
         textSize = this@BatteryPillDrawable.textSize
-        color = 0xFFFFFFFF.toInt()
+        color = 0xFF000000.toInt()
     }
 
     private val bodyRect = RectF()
-    private val innerRect = RectF()
+    private val fillRect = RectF()
     private val capRect = RectF()
+    private val clipPath = Path()
+    private val fontMetrics = Paint.FontMetrics()
 
     private var percent = 100
     private var charging = false
     private var powerSave = false
-    private var text = "100%"
+    private var darkMode = true
+    private var alpha = 255
+    private var text = "100"
 
     fun setBatteryState(percent: Int, charging: Boolean, powerSave: Boolean) {
         val clamped = percent.coerceIn(0, 100)
-        val textChanged = clamped != this.percent
+        val changed = clamped != this.percent
         this.percent = clamped
         this.charging = charging
         this.powerSave = powerSave
-        if (textChanged) {
-            text = "$clamped%"
+        if (changed) {
+            text = clamped.toString()
             fitText()
         }
         invalidateSelf()
     }
 
+    fun setDarkMode(dark: Boolean) {
+        if (darkMode != dark) {
+            darkMode = dark
+            invalidateSelf()
+        }
+    }
+
     private fun fitText() {
         textPaint.textSize = textSize
-        val maxWidth = bodyW - 2f * gap - 2f * strokeW
+        val maxWidth = bodyW - 2f * gap
         val measured = textPaint.measureText(text)
         if (measured > maxWidth && measured > 0f) {
             textPaint.textSize = textSize * (maxWidth / measured)
         }
     }
 
-
-    override fun getIntrinsicWidth(): Int = (bodyW + capW + gap).toInt()
+    override fun getIntrinsicWidth(): Int = (bodyW + gap + capW).toInt()
     override fun getIntrinsicHeight(): Int = bodyH.toInt()
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
-        val cx = bounds.exactCenterX()
-        val cy = bounds.exactCenterY()
-        val bw = bodyW.coerceAtMost(bounds.width().toFloat() - capW - gap)
-        val bh = bodyH.coerceAtMost(bounds.height().toFloat())
-        val left = cx - (bw + capW + gap) / 2f
-        val top = cy - bh / 2f
-        bodyRect.set(left, top, left + bw, top + bh)
-        innerRect.set(
-            bodyRect.left + strokeW + gap,
-            bodyRect.top + strokeW + gap,
-            bodyRect.right - strokeW - gap,
-            bodyRect.bottom - strokeW - gap
-        )
+        val totalW = bodyW + gap + capW
+        val left = bounds.exactCenterX() - totalW / 2f
+        val top = bounds.exactCenterY() - bodyH / 2f
+        bodyRect.set(left, top, left + bodyW, top + bodyH)
         capRect.set(
             bodyRect.right + gap,
-            cy - capH.coerceAtMost(bh / 2f) / 2f,
+            bounds.exactCenterY() - capH / 2f,
             bodyRect.right + gap + capW,
-            cy + capH.coerceAtMost(bh / 2f) / 2f
+            bounds.exactCenterY() + capH / 2f
         )
     }
 
     override fun draw(canvas: Canvas) {
-        val body = bodyRect
-        if (body.width() <= 0f) return
+        val a24 = alpha shl 24
+        // 1. translucent rounded track
+        val trackColor = if (darkMode) TRACK_DARK else TRACK_LIGHT
+        trackPaint.color = (trackColor and 0x00FFFFFF) or a24
+        canvas.drawRoundRect(bodyRect, radius, radius, trackPaint)
 
-        val color = when {
+        // 2. solid semantic fill, clipped to the rounded capsule
+        val fillColor = when {
             charging -> Ios27Tokens.BATTERY_CHARGING
-            percent <= 20 -> Ios27Tokens.BATTERY_CRITICAL
             powerSave -> Ios27Tokens.BATTERY_LOW_POWER
+            percent <= 20 -> Ios27Tokens.BATTERY_CRITICAL
             else -> Ios27Tokens.BATTERY_NORMAL
         }
+        fillPaint.color = (fillColor and 0x00FFFFFF) or a24
+        val fillRight = bodyRect.left + bodyW * (percent / 100f)
+        fillRect.set(bodyRect.left, bodyRect.top, fillRight, bodyRect.bottom)
+        canvas.save()
+        clipPath.reset()
+        clipPath.addRoundRect(bodyRect, radius, radius, Path.Direction.CW)
+        canvas.clipPath(clipPath)
+        canvas.drawRect(fillRect, fillPaint)
+        canvas.restore()
 
-        // Outline body + right terminal cap.
-        outlinePaint.color = color
-        canvas.drawRoundRect(body, radius, radius, outlinePaint)
-        fillPaint.color = color
-        canvas.drawRoundRect(capRect, capW / 2f, capW / 2f, fillPaint)
+        // 3. rounded right terminal nub
+        nubPaint.color = (NUB_COLOR and 0x00FFFFFF) or a24
+        canvas.drawRoundRect(capRect, capW / 2f, capW / 2f, nubPaint)
 
-        // Level fill clipped inside the body.
-        val innerW = innerRect.width()
-        if (innerW > 0f) {
-            val fillW = innerW * percent / 100f
-            if (fillW > 0.5f) {
-                val r = radius.coerceAtMost(fillW / 2f)
-                innerRect.right = innerRect.left + fillW
-                canvas.drawRoundRect(innerRect, r, r, fillPaint)
-                innerRect.right = innerRect.left + innerW
-            }
-        }
+        // 4. bold centered number WITHOUT '%' (black over bright fill)
+        textPaint.color = if (isBright(fillColor)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+        textPaint.alpha = alpha
+        textPaint.getFontMetrics(fontMetrics)
+        val cy = bodyRect.centerY() - (fontMetrics.ascent + fontMetrics.descent) / 2f
+        canvas.drawText(text, bodyRect.centerX(), cy, textPaint)
+    }
 
-        // Centered percentage (black over the light fill, white on outline-only area).
-        textPaint.color = if (percent >= 50) 0xFF000000.toInt() else color
-        canvas.drawText(text, body.centerX(), body.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
+    private fun isBright(color: Int): Boolean {
+        val lum = 0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)
+        return lum >= 110f
     }
 
     override fun setAlpha(alpha: Int) {
-        outlinePaint.alpha = alpha
-        fillPaint.alpha = alpha
-        textPaint.alpha = alpha
+        this.alpha = alpha.coerceIn(0, 255)
         invalidateSelf()
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
-        outlinePaint.colorFilter = colorFilter
+        trackPaint.colorFilter = colorFilter
         fillPaint.colorFilter = colorFilter
+        nubPaint.colorFilter = colorFilter
         textPaint.colorFilter = colorFilter
         invalidateSelf()
     }
 
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    private companion object {
+        const val TRACK_DARK = 0x59FFFFFF
+        const val TRACK_LIGHT = 0x40000000
+        const val NUB_COLOR = 0x73FFFFFF
+    }
 }
 
 
