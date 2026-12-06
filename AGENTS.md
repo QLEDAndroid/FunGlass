@@ -7,6 +7,7 @@
 - **Host**: Low-storage Windows laptop — **DO NOT** require local Android Studio or Android SDK installs. All APK builds run on GitHub Actions (`.github/workflows/build.yml`).
 
 ## Architecture Rules
+0. **REA-First Rule**: Before writing or rewriting any OEM-specific hook (Vivo SystemUI, battery, signal, Wi-Fi), gather evidence with the `reverse-engineer-anything`/REA skills or existing inspector logs. Never write ad-hoc DEX scanners, never read `.tmp/dexscan*` in chunks, and never guess Vivo class/view/drawable names.
 1. **Zero SystemUI Crash Policy**: Wrap EVERY Xposed hook callback (`beforeHookedMethod`, `afterHookedMethod`, `handleLoadPackage`, `handleInitPackageResources`) in `runCatching { ... }.onFailure { XposedBridge.log("[FunGlass] ERROR: $it") }`.
 2. **Runtime Discovery First**: Before writing OEM-specific hooks for Vivo's `SystemUI`, use `SystemUiInspectorHook.kt` logs from Vector -> Log to confirm exact Vivo class names, view IDs, and drawable resource names.
 3. **Testing Loop (No Full Reboot)**:

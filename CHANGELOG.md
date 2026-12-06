@@ -3,6 +3,11 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Fixed - Scoped Status Bar Icon Hooks (2026-12-06)
+- Rewrote `StatusBarIconsHook` from scratch (218 lines) to fix commit `7af81ae`: removed every global `ImageView` setter/draw hook (WhatsApp notification badge leak).
+- Battery: `VivoBatteryMeterView` hides stock children and adds one `IosBatteryPillView` child (27dp x 13dp, `Gravity.CENTER_VERTICAL`) drawing the solid iOS 27 capsule in `onDraw` (cached Paint/RectF, no `%`, `#30D158`/`#FFFFFFFF`/`#FF9F0A`/`#FF453A`); `onBatteryLevelChanged` hooked via `hookAllMethods` updates level/charging/power-save.
+- Signal: `SignalDrawable.draw` draws official `ios_ic_signal_0..4` from `level & 0xFF`. Wi-Fi: only `ModernStatusBarWifiView` is hooked; its `wifi_signal` ImageView swaps to `ios_ic_wifi_0..4`.
+- `AGENTS.md`: added rule 0 REA-First (evidence before OEM hooks; no ad-hoc DEX scanners, no chunked `.tmp/dexscan*` reads).
 ### Added — Apple-Exact Tokens + Official Status Bar Vectors (2026-12-06)
 - `Ios27Tokens`: Apple Figma Kit exact values — System Blue `#0088FF`, Destructive Red `#FF383C`, Liquid Glass active blue `0xCC0088FF`, radii 33dp (CC tiles) / 25dp (glass buttons) / 23dp + 26dp (notifications).
 - `StatusBarIconsHook`: all three status-bar groups render official extracted Apple vectors:
