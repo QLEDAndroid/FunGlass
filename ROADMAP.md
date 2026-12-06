@@ -34,11 +34,13 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] Hook Vivo's battery view to render iOS horizontal pill with centered percentage & charging indicator
 - [x] Adopt Apple Figma Kit exact tokens in `Ios27Tokens` (`#0088FF` blue, `#FF383C` red, 33dp tile / 25dp button / 23dp+26dp notification radii)
 - [x] Render official extracted `ios_ic_signal_0..4` / `ios_ic_wifi_0..4` vectors in all three status-bar groups (battery 27x13dp capsule, cellular, Wi-Fi with DarkIconDispatcher tint preserved)
+- [x] iOS 27 battery rounded rectangle (3.5dp radius, 25dp x 12.5dp) + crisp `#FFFFFFFF` Wi-Fi tint
 - [ ] Tune status bar padding, icon spacing, and left-aligned bold San Francisco clock
 
 ## Phase 2  ELiquid Glass Control Center & Notifications
-- [ ] Hook Vivo Funtouch OS 15 Quick Settings tile containers (active & inactive states)
-- [ ] Apply Liquid Glass `LayerDrawable` (translucent dark/light fill, `24dp`–`28dp` radius, `1dp` top specular rim)
+- [x] Hook Vivo Funtouch OS 15 Quick Settings tile containers (active & inactive states) — `PanelTileView`, `QSTileView`, `QSTileBaseView`, `QSTileViewImpl`
+- [x] Apply Liquid Glass `LayerDrawable` (translucent dark fill, Apple 33dp tile radius, `1dp` top specular rim) + 23dp notification cards (`NotificationBackgroundView`)
+- [ ] Evaluate AGSL single-pass glass shader (QWEA0) for API 35
 - [ ] Add Android 15 native `RenderEffect.createBlurEffect(...)` / window background blur where supported
 - [ ] Style brightness slider, volume panel, media player card, and notification cards with matching glass surfaces
 
