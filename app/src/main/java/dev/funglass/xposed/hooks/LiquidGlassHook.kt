@@ -1,6 +1,8 @@
-﻿package dev.funglass.xposed.hooks
+package dev.funglass.xposed.hooks
 
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.view.View
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
@@ -8,6 +10,7 @@ import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import dev.funglass.xposed.MainHook
 import dev.funglass.xposed.kit.Ios27Tokens
+import dev.funglass.xposed.kit.IosLiquidGlassDrawable
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -40,14 +43,29 @@ object LiquidGlassHook {
     private fun hookNotifications(lpparam: XC_LoadPackage.LoadPackageParam) {
         val cls = XposedHelpers.findClassIfExists(NOTIF_VIEW, lpparam.classLoader) ?: return
 
-        // Swap the notification's custom background for iOS 27 glass before the
-        // system stores it, so Vivo's own tint/alpha pass still applies on top.
+        guardBackgroundCasts(cls)
+
+        // Never swap the argument: Vivo keeps the passed drawable as
+        // mCustomBackground and hard-casts it (GradientDrawable / LayerDrawable).
+        // Instead let Vivo finish its own books, then paint our glass on top.
         XposedBridge.hookAllMethods(cls, "setCustomBackground", object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 runCatching {
                     val view = param.thisObject as? View ?: return@runCatching
-                    if (param.args.size != 1 || param.args[0] !is Drawable) return@runCatching
-                    param.args[0] = Ios27Tokens.getNotificationGlass(view.resources)
+                    val d = param.args.firstOrNull() as? GradientDrawable ?: return@runCatching
+                    // Keep Vivo's internal state iOS-shaped for later re-applies.
+                    d.cornerRadius = Ios27Tokens.RADIUS_NOTIFICATION_DP *
+                        view.resources.displayMetrics.density
+                }.onFailure {
+                    XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass notif radii: $it")
+                }
+            }
+
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    val view = param.thisObject as? View ?: return@runCatching
+                    if (param.args.firstOrNull() !is Drawable) return@runCatching
+                    view.background = Ios27Tokens.getNotificationGlass(view.resources)
                     notifStyled[view] = true
                 }.onFailure {
                     XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass notif background: $it")
@@ -62,11 +80,9 @@ object LiquidGlassHook {
                 runCatching {
                     val view = param.thisObject as? View ?: return@runCatching
                     if (notifStyled.putIfAbsent(view, true) != null) return@runCatching
-                    XposedHelpers.callMethod(
-                        view,
-                        "setCustomBackground",
-                        Ios27Tokens.getNotificationGlass(view.resources)
-                    )
+                    // Never pass glass into Vivo's setCustomBackground (it stores
+                    // and later casts it). Paint it directly instead.
+                    view.background = Ios27Tokens.getNotificationGlass(view.resources)
                 }.onFailure {
                     XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass notif update: $it")
                 }
@@ -74,5 +90,46 @@ object LiquidGlassHook {
         })
 
         XposedBridge.log("${MainHook.TAG} LiquidGlass notifications hooked")
+    }
+
+    /**
+     * Vivo NotificationBackgroundView hard-casts its background drawable:
+     *  - updateBackgroundRadii(): (GradientDrawable) background
+     *  - getBaseBackgroundLayer(): (LayerDrawable) background
+     * When our AGSL glass is installed those casts crash. Short-circuit both
+     * methods while the glass is active; Vivo keeps its own drawable in
+     * mCustomBackground (GradientDrawable) so its internal state stays valid.
+     */
+    private fun guardBackgroundCasts(cls: Class<*>) {
+        // getBaseBackgroundLayer() is declared to return LayerDrawable, so the
+        // fallback must be one too (only the inner tint layer is materialised
+        // here; the visible background stays the AGSL glass).
+        val fallback = LayerDrawable(arrayOf(GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = Ios27Tokens.RADIUS_NOTIFICATION_DP * 3f // ~23dp @3x density
+            setColor(Ios27Tokens.GLASS_CARD_DARK)
+        }))
+        fun isGlass(view: Any?): Boolean =
+            view is View && view.background is IosLiquidGlassDrawable
+
+        XposedBridge.hookAllMethods(cls, "updateBackgroundRadii", object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    if (isGlass(param.thisObject)) param.result = null
+                }.onFailure {
+                    XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass radii guard: $it")
+                }
+            }
+        })
+
+        XposedBridge.hookAllMethods(cls, "getBaseBackgroundLayer", object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    if (isGlass(param.thisObject)) param.result = fallback
+                }.onFailure {
+                    XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass layer guard: $it")
+                }
+            }
+        })
     }
 }

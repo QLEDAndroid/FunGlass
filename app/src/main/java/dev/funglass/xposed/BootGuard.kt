@@ -1,4 +1,4 @@
-﻿package dev.funglass.xposed
+package dev.funglass.xposed
 
 import android.app.AndroidAppHelper
 import de.robv.android.xposed.XposedBridge
@@ -32,13 +32,19 @@ object BootGuard {
         runCatching {
             val file = guardFile() ?: return false
             val now = System.currentTimeMillis()
-            val previous = runCatching { file.readLines() }
-                .getOrDefault(emptyList())
+            val version = moduleVersionTag()
+            val raw = runCatching { file.readLines() }.getOrDefault(emptyList())
+            // A fresh module build resets the counter: safe mode must never
+            // outlive the APK that caused the loop (otherwise a fixed build
+            // would stay disabled forever).
+            val sameBuild = version != null && raw.firstOrNull()?.trim() == version
+            val previous = (if (sameBuild) raw.drop(1) else emptyList())
                 .mapNotNull { it.trim().toLongOrNull() }
                 .filter { now - it in 0..WINDOW_MS }
             val count = previous.size + 1
             val lines = (previous + now).takeLast(MAX_ENTRIES)
-            runCatching { file.parentFile?.mkdirs(); file.writeText(lines.joinToString("\n")) }
+            val payload = if (version != null) (listOf(version) + lines) else lines
+            runCatching { file.parentFile?.mkdirs(); file.writeText(payload.joinToString("\n")) }
             if (count >= 3) {
                 active = true
                 XposedBridge.log("[FunGlass] SAFE MODE triggered")
@@ -53,6 +59,13 @@ object BootGuard {
         }
         return false
     }
+
+    /** Identifies the installed FunGlass build so stale counters are discarded. */
+    private fun moduleVersionTag(): String? = runCatching {
+        val app = android.app.AndroidAppHelper.currentApplication() ?: return@runCatching null
+        val info = app.packageManager.getPackageInfo("dev.funglass.xposed", 0)
+        "#v${info.lastUpdateTime}"
+    }.getOrNull()
 
     private fun guardFile(): File? {
         // Preferred: SystemUI's own cacheDir (context.cacheDir), exactly where

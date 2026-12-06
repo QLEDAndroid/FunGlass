@@ -75,15 +75,6 @@ object Ios27Tokens {
     private fun agslOrNull(radiusPx: Float, mode: GlassMode, active: Boolean = false): IosLiquidGlassDrawable? =
         runCatching { IosLiquidGlassDrawable(radiusPx = radiusPx, mode = mode, active = active) }.getOrNull()
 
-    /**
-     * AGSL glass wrapped as a single-layer LayerDrawable. Required by Vivo's
-     * NotificationBackgroundView which casts custom backgrounds to LayerDrawable
-     * (getBaseBackgroundLayer). Never return a raw IosLiquidGlassDrawable there.
-     */
-    private fun layeredGlassOrNull(radiusPx: Float, mode: GlassMode): LayerDrawable? =
-        runCatching {
-            LayerDrawable(arrayOf(agslOrNull(radiusPx, mode) ?: return null))
-        }.getOrNull()
     fun getQsTileGlass(res: Resources, active: Boolean): Drawable {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             val d = res.displayMetrics.density
@@ -103,12 +94,13 @@ object Ios27Tokens {
     }
 
     fun getNotificationGlass(res: Resources): Drawable {
-        // Vivo NotificationBackgroundView.setCustomBackground -> setTint ->
-        // getBaseBackgroundLayer() hard-casts the background to LayerDrawable.
-        // AGSL glass MUST be wrapped or SystemUI crashes with ClassCastException.
+        // Vivo NotificationBackgroundView casts the background in
+        // getBaseBackgroundLayer() and updateBackgroundRadii(); LiquidGlassHook
+        // installs before-hooks that short-circuit those casts when our AGSL
+        // drawable is installed, so a raw glass drawable is safe here.
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             val d = res.displayMetrics.density
-            layeredGlassOrNull(RADIUS_NOTIFICATION_DP * d, GlassMode.DARK)?.let { return it }
+            agslOrNull(RADIUS_NOTIFICATION_DP * d, GlassMode.DARK)?.let { return it }
         }
         notifCardState?.let { return it.newDrawable(res) }
         val d = res.displayMetrics.density
@@ -125,7 +117,7 @@ object Ios27Tokens {
     fun getNotificationGlassLarge(res: Resources): Drawable {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             val d = res.displayMetrics.density
-            layeredGlassOrNull(RADIUS_NOTIFICATION_LARGE_DP * d, GlassMode.DARK)?.let { return it }
+            agslOrNull(RADIUS_NOTIFICATION_LARGE_DP * d, GlassMode.DARK)?.let { return it }
         }
         notifCardLargeState?.let { return it.newDrawable(res) }
         val d = res.displayMetrics.density
