@@ -1,8 +1,16 @@
-# Changelog
+﻿# Changelog
 
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+### Phase 2D — True Full-Screen iOS 27 Control Center Overlay (2026-12-06)
+- Removed `QuickQSPanel` injection: video testing proved Vivo's date/data header, 6 circular toggles and horizontal brightness bar live outside `QuickQSPanel` and paint above the injected view; further pull fell back to Funtouch's blank 15-dot expanded QS page, and shade touch interception closed the shade on slider drags.
+- New full-screen `Ios27ControlCenterOverlay` (`FrameLayout`, `MATCH_PARENT x MATCH_PARENT`, initially `GONE`, added last so it stays on top) is parented ONLY to `NotificationShadeWindowView` (REA: 1080x2400, id `legacy_window_root`); the 88px `StatusBarWindowView` is never used as its parent (avoids Phase 2C strip clipping). One shared overlay instance is reused across shade-root re-attaches.
+- iOS 27 split-edge pull gesture (`SplitEdgeGestureCatcher`): transparent top strip over shade + status-bar roots, `ACTION_DOWN` in top-right 40% (`x >= width * 0.60`) starts tracking, `dy > 20dp` consumes the rest of the sequence (parent `requestDisallowInterceptTouchEvent(true)`), opens the overlay, and prevents Funtouch's stock QS from ever starting. Left/center (and `x < 60%`) drags return `false`, so the normal notification shade is untouched. Catcher suspends itself while the overlay is shown.
+- Overlay open animation: fade + Overshoot spring scale/translation, real full-screen blurred dark scrim (`RenderEffect.createBlurEffect(18f,18f)` on shade siblings, toggleable via `Settings.Global.funglass_cc_blur`, capped radius) + translucent `0xB8000000` scrim.
+- Dismiss: swipe-up from bottom, back key (per-instance `dispatchKeyEvent` hook on the shade root's own class — avoids a second SystemUI classloader lookup that failed on Vivo reload with `ClassNotFoundException`), and tap on empty scrim outside modules.
+- View polish (`Ios27ControlCenterView`): `+` button top-left and Power button top-right (long-press hint), content pinned to `statusBarHeight + 12dp`; exact 4-column Liquid Glass grid with 12dp gutters (Connectivity 2x2, Now Playing 2x2, 4 circular toggles + vertical Brightness/Volume capsules, bottom 4 action circles); `requestDisallowInterceptTouchEvent(true)` in `Slider.onTouchEvent` keeps brightness/volume drags butter-smooth and never closes the overlay; all toggles update state instantly with `BoundlessPress` spring scale feedback and `refreshFromSystem()` on open.
+- Device verify (2026-12-06, commit `7526ff4`, CI run 47658836254): APK installed via `adb install -r`, SystemUI reloaded via `pkill`; logs `CC overlay attached to NotificationShadeWindowView`, `CC back-key hooked on com.android.systemui.shade.NotificationShadeWindowView`, `CC catcher attached to NotificationShadeWindowView` + `StatusBarWindowView`, `CC overlay opened/closed`; zero `[FunGlass] ERROR`, zero FATAL EXCEPTION.
 ### Phase 2C - iOS 27 4-Column Control Center + Funtouch QS Cleanup + Storage Hygiene (2026-12-06)
 - Removed outer wrapper background: every Control Center module now floats directly over the shade.
 - Strict 4-column grid (16dp outer horizontal padding, 12dp gutters): connectivity 2x2 squircle (28dp radius, 12dp inner padding, 10dp circular-button gap), Now Playing 2x2, 2x2 circular Liquid Glass toggles (Rotation Lock, Focus/DND, Flashlight, Mirroring), two full-width vertical Liquid Glass capsule sliders (Brightness/Volume) with `clipPath` bottom-rising fill + centered Sun/Speaker icons that flip tint over the fill, and 4 circular action tiles (Settings, Calculator, Camera, Timer).
@@ -21,7 +29,7 @@ All notable changes, device test results, and milestones for **FunGlass** are do
 - `IosControlCenterHook`: no synchronous hierarchy mutation ? injection is always `panel.post {}` with idempotent `TAG_CC` tag + `WeakHashMap` guard; every hook callback and view mutation wrapped in `runCatching`.
 - `StatusBarIconsHook`: connected Wi-Fi arcs forced crisp full-alpha `#FFFFFFFF` (`alpha=1f`, `imageAlpha=255`, `icon.setAlpha(255)`, `invalidate()`), plus `com.vivo.systemuiplugin` id fallback.
 - Manual install of prior Phase 2B APK crash-looped SystemUI; this build adds the guard + hardening before reinstall.
-### Phase 2B  EReal AGSL Liquid Glass + iOS 27 Control Center Replacement (2026-12-06)
+### Phase 2B 窶・Real AGSL Liquid Glass + iOS 27 Control Center Replacement (2026-12-06)
 - `IosLiquidGlassDrawable` (API 35 `android.graphics.RuntimeShader` AGSL): SDF rounded-rect + gradient normal analytic Fresnel rim (`abs(dot(grad, float2(cos(0.785), sin(0.785))))`), opposing-corner specular highlights fading along straight edges; no flat chalky white border, no vertical gray gradient. Luminous dark `#141418@0.38` inactive / `#0088FF` active / `#30D158` green fill, inner depth shadow, touch press highlight. Cached `Paint` + uniform setters, zero per-frame allocations.
 - Full Control Center replacement (`IosControlCenterHook`): hooks Vivo `QuickQSPanel` / `QSPanel` container, hides stock header/pills/toggles/brightness bar (`View.GONE` / `alpha = 0f`), injects `Ios27ControlCenterView` without breaking shade expand/collapse gestures. 2x2 connectivity squircle, 2x2 Now Playing (MediaSessionManager), orientation-lock + DND tiles, vertical brightness/volume capsule sliders, flashlight/settings/calculator/camera quick actions. Old QS recolor removed from `LiquidGlassHook`.
 - Notifications: `NotificationBackgroundView` upgraded to 23dp `IosLiquidGlassDrawable` with angular AGSL specular rim (no uniform chalky outline).
@@ -29,7 +37,7 @@ All notable changes, device test results, and milestones for **FunGlass** are do
 - Status bar: connected Wi-Fi arcs forced crisp full-alpha `#FFFFFFFF`.
 
 ### Phase 1 Polish + Phase 2A Liquid Glass (2026-12-06)
-- Battery pill: iOS 27 rounded rectangle  Ecorner radius 3.5dp (was 6.5dp full capsule), 25dp x 12.5dp proportions, flat top/bottom edges (`IosBatteryPillView` + `installPill`).
+- Battery pill: iOS 27 rounded rectangle 窶・corner radius 3.5dp (was 6.5dp full capsule), 25dp x 12.5dp proportions, flat top/bottom edges (`IosBatteryPillView` + `installPill`).
 - Wi-Fi: `ModernStatusBarWifiView` `wifi_signal` ImageView forced to crisp bright `#FFFFFFFF` `imageTintList` (cached ColorStateList, no colorFilter) for connected and disconnected states.
 - Phase 2A DEX evidence (local REA substitute; no jadx/REA CLI on host): confirmed `com.vivo.systemui.qs.paneltile.PanelTileView`, `com.vivo.systemui.qs.tileimpl.QSTileView`, `QSTileBaseView`, AOSP `QSTileViewImpl` (`handleStateChanged`) and `NotificationBackgroundView` (`setCustomBackground(Drawable)`, `updateBackground`). Plugin-package `com.vivo.systemuiplugin.*` names also hooked defensively.
 - `LiquidGlassHook`: Control Center tiles get `Ios27Tokens.getQsTileGlass` (Apple 33dp radius, `#CC0088FF` active / translucent dark inactive, 1dp top specular rim); notification cards get 23dp glass via `setCustomBackground` argument swap + one-time `updateBackground` pass. All callbacks wrapped in `runCatching`; drawables cached as `ConstantState`, no allocation in draw paths.
@@ -44,14 +52,14 @@ All notable changes, device test results, and milestones for **FunGlass** are do
 - Battery: `VivoBatteryMeterView` hides stock children and adds one `IosBatteryPillView` child (27dp x 13dp, `Gravity.CENTER_VERTICAL`) drawing the solid iOS 27 capsule in `onDraw` (cached Paint/RectF, no `%`, `#30D158`/`#FFFFFFFF`/`#FF9F0A`/`#FF453A`); `onBatteryLevelChanged` hooked via `hookAllMethods` updates level/charging/power-save.
 - Signal: `SignalDrawable.draw` draws official `ios_ic_signal_0..4` from `level & 0xFF`. Wi-Fi: only `ModernStatusBarWifiView` is hooked; its `wifi_signal` ImageView swaps to `ios_ic_wifi_0..4`.
 - `AGENTS.md`: added rule 0 REA-First (evidence before OEM hooks; no ad-hoc DEX scanners, no chunked `.tmp/dexscan*` reads).
-### Added  EApple-Exact Tokens + Official Status Bar Vectors (2026-12-06)
-- `Ios27Tokens`: Apple Figma Kit exact values  ESystem Blue `#0088FF`, Destructive Red `#FF383C`, Liquid Glass active blue `0xCC0088FF`, radii 33dp (CC tiles) / 25dp (glass buttons) / 23dp + 26dp (notifications).
+### Added 窶・Apple-Exact Tokens + Official Status Bar Vectors (2026-12-06)
+- `Ios27Tokens`: Apple Figma Kit exact values 窶・System Blue `#0088FF`, Destructive Red `#FF383C`, Liquid Glass active blue `0xCC0088FF`, radii 33dp (CC tiles) / 25dp (glass buttons) / 23dp + 26dp (notifications).
 - `StatusBarIconsHook`: all three status-bar groups render official extracted Apple vectors:
-  - **Battery (`VivoBatteryMeterView`)**: solid 27ÁE3dp iOS 27 capsule via `BatteryPillDrawable` (translucent track + proportional solid fill `#30D158` charging / `#FFFFFFFF` normal / `#FF9F0A` low-power / `#FF453A` ≤20%, right terminal nub, centered bold digits without `%`, black text over bright fill, view forced VISIBLE + lazy pill creation).
+  - **Battery (`VivoBatteryMeterView`)**: solid 27ﾃ・3dp iOS 27 capsule via `BatteryPillDrawable` (translucent track + proportional solid fill `#30D158` charging / `#FFFFFFFF` normal / `#FF9F0A` low-power / `#FF453A` 竕､20%, right terminal nub, centered bold digits without `%`, black text over bright fill, view forced VISIBLE + lazy pill creation).
   - **Cellular (`SignalDrawable.draw`)**: official `ios_ic_signal_0..4` from live level (DarkIconDispatcher tint preserved), 4-bar fallback.
   - **Wi-Fi (`ModernStatusBarWifiView` / `wifi_signal`)**: official `ios_ic_wifi_0..4` with `imageTintList`/colorFilter preserved through `swapToKit`.
 - Bundled pixel-exact Apple vectors `ios_ic_signal_0..4`, `ios_ic_wifi_0..4`, `ios_ic_battery_pill`, `ios_ic_faceid` + `docs/IOS27_APPLE_EXTRACTED_SPECS.md`.
-- `ROADMAP.md`: added Phase 5  EBuilt-in iOS 27 Apps Suite (`<activity-alias>` per-app toggles; Tier 1 Calculator/Notes/Clock/Voice Memos, Tier 2 Weather/Calendar/Files/Gallery, Tier 3 Settings/Phone/Camera with SmoothCam-style `CONTROL_ZOOM_RATIO` fluid zoom; reuse `apple_ios27_app_icons_webp/`).
+- `ROADMAP.md`: added Phase 5 窶・Built-in iOS 27 Apps Suite (`<activity-alias>` per-app toggles; Tier 1 Calculator/Notes/Clock/Voice Memos, Tier 2 Weather/Calendar/Files/Gallery, Tier 3 Settings/Phone/Camera with SmoothCam-style `CONTROL_ZOOM_RATIO` fluid zoom; reuse `apple_ios27_app_icons_webp/`).
 ### Device Test - Phase 1 iOS 27 Status Bar (2026-12-06)
 - Commit cfa6479 + compile fix 5b7aa0f: ENABLE_INSPECTOR = false (zero inspection overhead), StatusBarIconsHook resource map (Wi-Fi 0-4, signal 0-4, alarm/DND/BT, 5G/4G/LTE badges), and VivoBatteryMeterView iOS pill (BatteryPillDrawable, cached paints, Ios27Tokens semantic colors).
 - GitHub Actions run 47589617963 green; artifact FunGlass-debug-apk installed via `adb install -r` (in-place, stable keystore).
@@ -95,7 +103,7 @@ All notable changes, device test results, and milestones for **FunGlass** are do
 
 ### Planned
 - Capture Vivo V27 5G (`PD2269JF_EX_A_15.2.22.0.W20`) live `SystemUI` class and drawable names via `SystemUiInspectorHook`.
-- Wire exact Vivo drawable replacements for Wi-Fi `0`–`4`, cellular `0`–`4`, `5G`/`LTE`, and battery pill.
+- Wire exact Vivo drawable replacements for Wi-Fi `0`窶伝4`, cellular `0`窶伝4`, `5G`/`LTE`, and battery pill.
 
 ## [0.1.0-alpha] - 2026-12-05
 ### Added
@@ -110,7 +118,7 @@ All notable changes, device test results, and milestones for **FunGlass** are do
 
 ### Device Baseline Verified (Pre-Module)
 - System font & emoji layer active via `SFUIDisplay_Magisk_Module_v1.7c_Nembus_Bold_Fix.zip` (DirectBind, 27 system fonts + Apple Color Emoji).
-- Xposed framework verified active: `Vector 2.2 (3120 · API 102)` running on `Zygisk Next 1.5.3` with `emulated-soft-reboot.sh`.
+- Xposed framework verified active: `Vector 2.2 (3120 ﾂｷ API 102)` running on `Zygisk Next 1.5.3` with `emulated-soft-reboot.sh`.
 
 ---
 
