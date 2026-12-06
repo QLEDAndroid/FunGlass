@@ -39,7 +39,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage, IXposedHookInitP
                 return
             }
 
-            XposedBridge.log("$TAG Hooking $SYSTEMUI_PKG on Funtouch OS 15 (Phase 2B iOS 27 Control Center)")
+            XposedBridge.log("$TAG Hooking $SYSTEMUI_PKG on Funtouch OS 15 (Phase 2D iOS 27 Control Center)")
             runCatching { SystemUiInspectorHook.init(lpparam) }
                 .onFailure { XposedBridge.log("$TAG Inspector error: $it") }
             runCatching { StatusBarIconsHook.initLoadPackage(lpparam) }
@@ -61,3 +61,4 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage, IXposedHookInitP
         }.onFailure { XposedBridge.log("$TAG handleInitPackageResources error: $it") }
     }
 }
+

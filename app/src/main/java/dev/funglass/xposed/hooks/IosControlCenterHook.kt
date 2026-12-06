@@ -1,4 +1,4 @@
-package dev.funglass.xposed.hooks
+﻿package dev.funglass.xposed.hooks
 
 import android.content.res.XModuleResources
 import android.content.res.XResources
@@ -12,6 +12,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 import dev.funglass.xposed.MainHook
 import dev.funglass.xposed.kit.Ios27ControlCenterOverlay
 import dev.funglass.xposed.kit.SplitEdgeGestureCatcher
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -20,18 +21,18 @@ import java.util.WeakHashMap
  *
  * REA evidence (docs/vivo_v27_findings.md):
  *  - Shade root: com.android.systemui.shade.NotificationShadeWindowView
- *    (id legacy_window_root)
- *  - NotificationPanelView (id notification_panel)
+ *    (id legacy_window_root), full-screen 1080x2400.
+ *  - Status bar window: com.android.systemui.statusbar.window.StatusBarWindowView,
+ *    only the 88px status-bar strip, drawn ABOVE the shade.
  *  - Stock QS lives OUTSIDE QuickQSPanel; further pull switches to Funtouch's
  *    blank 15-dot expanded QS page; shade intercepts vertical slider drags.
  *
- * Instead of injecting into QuickQSPanel, a full-screen
- * [Ios27ControlCenterOverlay] (MATCH_PARENT x MATCH_PARENT, GONE by default)
- * is attached directly to the shade root. A [SplitEdgeGestureCatcher] strip
- * pinned over the top-right 40% of the status bar intercepts downward drags,
- * consumes them so Funtouch's stock QS shade NEVER opens, and opens the iOS 27
- * overlay. Downward drags on the left/center are ignored so the normal
- * notification shade still works.
+ * Design: ONE full-screen [Ios27ControlCenterOverlay] is attached to the
+ * first full-screen root (NotificationShadeWindowView). A
+ * [SplitEdgeGestureCatcher] strip is attached to every shade/status-bar root
+ * and wired to that same overlay. Touches in the top-right 40% that drag down
+ * are swallowed so Funtouch's stock QS never opens; left/center drags return
+ * false so the normal notification shade is untouched.
  *
  * Crash safety: every callback is wrapped in runCatching and logs
  * [MainHook.TAG] ERROR on failure. Views are only added, never removed.
@@ -42,6 +43,7 @@ object IosControlCenterHook {
     private const val TAG_CATCHER = "FunGlass-catcher"
 
     private val attached = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
+    private var primaryOverlay: WeakReference<Ios27ControlCenterOverlay>? = null
 
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
         runCatching { hookShadeRootAttach(lpparam) }
@@ -73,19 +75,8 @@ object IosControlCenterHook {
     }
 
     private fun attachOverlay(root: ViewGroup) {
-        val alreadyOverlay = (0 until root.childCount).any {
-            root.getChildAt(it)?.tag == TAG_OVERLAY
-        }
-        if (alreadyOverlay || attached.containsKey(root)) {
-            attached[root] = true
-            return
-        }
-
+        if (attached.containsKey(root)) return
         val baseRes = root.resources
-        val moduleRes = runCatching {
-            XModuleResources.createInstance(MainHook.modulePath, baseRes as? XResources)
-        }.getOrNull() ?: baseRes
-
         val ctx = root.context
         val density = baseRes.displayMetrics.density
         fun dp(v: Int): Int = (v * density + 0.5f).toInt()
@@ -95,33 +86,56 @@ object IosControlCenterHook {
             if (id != 0) baseRes.getDimensionPixelSize(id) else dp(28)
         }.getOrDefault(dp(28))
 
-        val overlay = Ios27ControlCenterOverlay(root, moduleRes).apply {
-            tag = TAG_OVERLAY
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        // Reuse the one full-screen overlay across every root. Creating a
+        // second one inside the 88px StatusBarWindowView clips it to the
+        // status-bar strip, which is exactly the Phase 2C fallback we must
+        // not reintroduce.
+        val existing = primaryOverlay?.get()
+        val shared: Ios27ControlCenterOverlay = if (existing != null && existing.parent != null) {
+            existing
+        } else {
+            val moduleRes = runCatching {
+                XModuleResources.createInstance(MainHook.modulePath, baseRes as? XResources)
+            }.getOrNull() ?: baseRes
+            val created = Ios27ControlCenterOverlay(root, moduleRes)
+            primaryOverlay = WeakReference(created)
+            addOverlay(root, created)
+            created
         }
 
-        val catcher = SplitEdgeGestureCatcher(ctx).apply {
-            tag = TAG_CATCHER
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                statusBarHeight + dp(48),
-                android.view.Gravity.TOP
-            )
+        if ((0 until root.childCount).none { root.getChildAt(it)?.tag == TAG_CATCHER }) {
+            val catcher = SplitEdgeGestureCatcher(ctx).apply {
+                tag = TAG_CATCHER
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    statusBarHeight + dp(48),
+                    android.view.Gravity.TOP
+                )
+                onOpen = { shared.open() }
+                isSuspended = { shared.isShowing }
+            }
+            runCatching {
+                root.addView(catcher)
+                XposedBridge.log("${MainHook.TAG} CC catcher attached to $root")
+            }.onFailure {
+                XposedBridge.log("${MainHook.TAG} ERROR: CC add catcher: $it")
+            }
         }
 
-        catcher.onOpen = { overlay.open() }
-        catcher.isSuspended = { overlay.isShowing }
+        attached[root] = true
+    }
 
+    private fun addOverlay(root: ViewGroup, overlay: Ios27ControlCenterOverlay) {
+        overlay.tag = TAG_OVERLAY
+        overlay.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
         runCatching {
             root.addView(overlay)
-            root.addView(catcher)
-            attached[root] = true
-            XposedBridge.log("${MainHook.TAG} CC overlay + catcher attached to $root")
+            XposedBridge.log("${MainHook.TAG} CC overlay attached to $root")
         }.onFailure {
-            XposedBridge.log("${MainHook.TAG} ERROR: CC add views: $it")
+            XposedBridge.log("${MainHook.TAG} ERROR: CC add overlay: $it")
         }
     }
 }
