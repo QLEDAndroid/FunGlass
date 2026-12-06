@@ -1,4 +1,4 @@
-package dev.funglass.xposed.kit
+﻿package dev.funglass.xposed.kit
 
 import android.content.Context
 import android.content.Intent
@@ -22,6 +22,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -44,8 +45,12 @@ import dev.funglass.xposed.MainHook
  */
 class Ios27ControlCenterView(
     context: Context,
-    private val moduleRes: Resources
+    private val moduleRes: Resources,
+    private val topInsetPx: Int = 0
 ) : FrameLayout(context) {
+
+    /** Fired by the top-right power button; the overlay shows the hint. */
+    var onPowerHint: () -> Unit = {}
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
@@ -91,7 +96,7 @@ class Ios27ControlCenterView(
     private val volume = Slider(R.drawable.ios_cc_speaker)
 
     init {
-        setPadding(dp(16), dp(4), dp(16), dp(4))
+        setPadding(dp(16), topInsetPx + dp(12), dp(16), dp(4))
         clipChildren = false
         clipToPadding = false
 
@@ -102,6 +107,24 @@ class Ios27ControlCenterView(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
+
+        // --- Header: iOS 27 + and power buttons below the status bar ---
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)
+            )
+        }
+        headerRow.addView(circleHeaderButton(R.drawable.ios_cc_plus, "Add control") {})
+        headerRow.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            isClickable = false
+        })
+        headerRow.addView(circleHeaderButton(R.drawable.ios_cc_power, "Power menu") {
+            runCatching { onPowerHint() }
+        })
+        root.addView(headerRow)
 
         // --- Rows 1-2: connectivity (2 cols) | now playing (2 cols) ---
         val top = LinearLayout(context).apply {
@@ -171,7 +194,7 @@ class Ios27ControlCenterView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (View.MeasureSpec.getMode(heightMeasureSpec) != View.MeasureSpec.EXACTLY) {
-            setMeasuredDimension(measuredWidth, dp(CONTENT_HEIGHT_DP))
+            setMeasuredDimension(measuredWidth, dp(CONTENT_HEIGHT_DP) + topInsetPx)
         }
     }
 
@@ -320,17 +343,34 @@ class Ios27ControlCenterView(
         }
     }
 
-    /** Consumes presses outside content bounds - keeps visual round squircle. */
-    private inner class BoundlessPress : OnTouchListener {
+    /**
+     * Consumes presses outside content bounds - keeps the round squircle hit
+     * target - and adds a subtle iOS spring scale-down/up for tiles.
+     */
+    private inner class BoundlessPress(private val spring: Boolean = true) : OnTouchListener {
         override fun onTouch(v: View, event: MotionEvent): Boolean {
-            if (event.action == MotionEvent.ACTION_DOWN) {
-                v.isPressed = true
-                v.background?.state = PRESSED_STATE
-            } else if (event.action == MotionEvent.ACTION_UP ||
-                event.action == MotionEvent.ACTION_CANCEL
-            ) {
-                v.isPressed = false
-                v.background?.state = EMPTY_STATE
+            runCatching {
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    v.isPressed = true
+                    v.background?.state = PRESSED_STATE
+                    if (spring) {
+                        v.animate().cancel()
+                        v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start()
+                    }
+                } else if (event.action == MotionEvent.ACTION_UP ||
+                    event.action == MotionEvent.ACTION_CANCEL
+                ) {
+                    v.isPressed = false
+                    v.background?.state = EMPTY_STATE
+                    if (spring) {
+                        v.animate().cancel()
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                            .setInterpolator(OvershootInterpolator(1.7f))
+                            .start()
+                    }
+                }
+            }.onFailure {
+                XposedBridge.log("${MainHook.TAG} ERROR: CC press feedback: $it")
             }
             return false
         }
@@ -358,7 +398,7 @@ class Ios27ControlCenterView(
         init {
             setWillNotDraw(false)
             rebuildBackground(this, GlassMode.DARK, false, dp(28))
-            setOnTouchListener(BoundlessPress())
+            setOnTouchListener(BoundlessPress(spring = false))
         }
 
         fun applyFraction(f: Float) {
@@ -402,13 +442,15 @@ class Ios27ControlCenterView(
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    parent?.requestDisallowInterceptTouchEvent(true)
                     val f = 1f - (event.y / height.toFloat())
                     applyFraction(f)
                     onFractionChange(fraction)
                     return true
                 }
-                MotionEvent.ACTION_UP -> {
-                    performClick()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
                     return true
                 }
             }
@@ -690,9 +732,33 @@ class Ios27ControlCenterView(
         super.onDetachedFromWindow()
     }
 
+    private fun circleHeaderButton(iconRes: Int, description: String, onClick: () -> Unit): View {
+        val frame = FrameLayout(context).apply {
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        }
+        frame.addView(CircleTile(iconRes, GlassMode.DARK, 34).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER)
+        })
+        frame.setOnClickListener { runCatching { onClick() } }
+        return frame
+    }
+
+    /** Re-reads live system state; called every time the overlay opens. */
+    fun refreshFromSystem() {
+        runCatching {
+            refreshConnectivityStates()
+            volume.applyFraction(readVolumeFraction())
+            brightness.applyFraction(readBrightnessFraction())
+        }.onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC refresh: $it") }
+    }
+
     companion object {
         private const val CONTENT_HEIGHT_DP = 464
         private val PRESSED_STATE = intArrayOf(android.R.attr.state_pressed)
         private val EMPTY_STATE = intArrayOf()
     }
 }
+
