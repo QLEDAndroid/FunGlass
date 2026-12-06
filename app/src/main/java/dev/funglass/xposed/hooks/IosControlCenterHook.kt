@@ -52,11 +52,13 @@ object IosControlCenterHook {
     private fun hookPanel(name: String, lpparam: XC_LoadPackage.LoadPackageParam) {
         val cls = XposedHelpers.findClassIfExists(name, lpparam.classLoader) ?: return
         XposedBridge.hookAllMethods(cls, "onAttachedToWindow", object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) = runCatching {
-                val panel = param.thisObject as? ViewGroup ?: return@runCatching
-                injectInto(panel)
-            }.onFailure {
-                XposedBridge.log("${MainHook.TAG} ERROR: CC attach $name: $it")
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    val panel = param.thisObject as? ViewGroup ?: return@runCatching
+                    injectInto(panel)
+                }.onFailure {
+                    XposedBridge.log("${MainHook.TAG} ERROR: CC attach $name: $it")
+                }
             }
         })
         XposedBridge.log("${MainHook.TAG} CC panel hooked: $name")
@@ -65,12 +67,14 @@ object IosControlCenterHook {
     private fun hookHeader(lpparam: XC_LoadPackage.LoadPackageParam) {
         val cls = XposedHelpers.findClassIfExists(HEADER, lpparam.classLoader) ?: return
         XposedBridge.hookAllMethods(cls, "onAttachedToWindow", object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) = runCatching {
-                val header = param.thisObject as? View ?: return@runCatching
-                header.visibility = View.GONE
-                XposedBridge.log("${MainHook.TAG} CC hid stock header")
-            }.onFailure {
-                XposedBridge.log("${MainHook.TAG} ERROR: CC hide header: $it")
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    val header = param.thisObject as? View ?: return@runCatching
+                    header.visibility = View.GONE
+                    XposedBridge.log("${MainHook.TAG} CC hid stock header")
+                }.onFailure {
+                    XposedBridge.log("${MainHook.TAG} ERROR: CC hide header: $it")
+                }
             }
         })
     }
@@ -78,12 +82,14 @@ object IosControlCenterHook {
     private fun hookContainer(lpparam: XC_LoadPackage.LoadPackageParam) {
         val cls = XposedHelpers.findClassIfExists(CONTAINER, lpparam.classLoader) ?: return
         XposedBridge.hookAllMethods(cls, "onAttachedToWindow", object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) = runCatching {
-                val root = param.thisObject as? View ?: return@runCatching
-                hideById(root, "header")
-                XposedBridge.log("${MainHook.TAG} CC container scanned")
-            }.onFailure {
-                XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it")
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching {
+                    val root = param.thisObject as? View ?: return@runCatching
+                    hideById(root, "header")
+                    XposedBridge.log("${MainHook.TAG} CC container scanned")
+                }.onFailure {
+                    XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it")
+                }
             }
         })
     }
@@ -93,7 +99,7 @@ object IosControlCenterHook {
         if (injected.putIfAbsent(panel, true) != null) return
         runCatching {
             val context = panel.context
-            val moduleRes = XModuleResources.createInstance(MainHook.modulePath, context.resources)
+            val moduleRes = XModuleResources.createInstance(MainHook.modulePath, context.resources as? android.content.res.XResources)
             for (i in 0 until panel.childCount) {
                 val child = panel.getChildAt(i) ?: continue
                 child.visibility = View.GONE
@@ -102,12 +108,11 @@ object IosControlCenterHook {
             cc.tag = "$PHASE-cc"
             // Ask the host panel for its own LayoutParams subclass so no
             // ClassCast / IllegalArgumentException can occur on Vivo ViewGroups.
-            cc.layoutParams = panel.generateLayoutParams(
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+            val base = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            cc.layoutParams = (XposedHelpers.callMethod(panel, "generateLayoutParams", base) as? ViewGroup.LayoutParams) ?: base
             panel.addView(cc)
             XposedBridge.log("${MainHook.TAG} Ios27ControlCenterView injected into ${panel.javaClass.simpleName}")
         }.onFailure {

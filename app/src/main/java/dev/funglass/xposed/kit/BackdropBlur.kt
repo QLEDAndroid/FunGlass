@@ -27,7 +27,7 @@ object BackdropBlur {
         if (applied.put(view, true) != null) return
         runCatching {
             // API 31+: no-op on windows without blur-behind support, never fatal.
-            view.backgroundBlurRadius = radiusPx
+            de.robv.android.xposed.XposedHelpers.callMethod(view, "setBackgroundBlurRadius", radiusPx)
             log("backdrop blur ${view.javaClass.simpleName} radius=${radiusPx}px")
         }.onFailure {
             runCatching { applyVivoBlur(view, radiusPx) }

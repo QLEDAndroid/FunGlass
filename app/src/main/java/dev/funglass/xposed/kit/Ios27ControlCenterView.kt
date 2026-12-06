@@ -157,7 +157,7 @@ class Ios27ControlCenterView(
 
         init {
             layoutParams = LinearLayout.LayoutParams(0, dp(196), 1f)
-            willNotDraw = false
+            setWillNotDraw(false)
             rebuildBackground(this, GlassMode.DARK, false, dp(28))
             setOnTouchListener(BoundlessPress())
         }
@@ -424,7 +424,7 @@ class Ios27ControlCenterView(
 
     private fun wireMedia() {
         val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
-            runCatching { bindMedia(controllers.firstOrNull()) }
+            runCatching { bindMedia(controllers?.firstOrNull()) }
         }
         mediaCallback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: android.media.session.PlaybackState?) {
@@ -436,7 +436,7 @@ class Ios27ControlCenterView(
         }
         runCatching {
             mediaManager?.addOnActiveSessionsChangedListener(listener, null as ComponentName?)
-            bindMedia(mediaManager?.activeSessions?.firstOrNull())
+            bindMedia(mediaManager?.getActiveSessions(null)?.firstOrNull())
         }.onFailure {
             XposedBridge.log("${MainHook.TAG} ERROR: CC media sessions: $it")
         }
