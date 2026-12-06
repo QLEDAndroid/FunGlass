@@ -1,7 +1,8 @@
-﻿package dev.funglass.xposed.hooks
+package dev.funglass.xposed.hooks
 
 import android.content.res.XModuleResources
 import android.content.res.XResources
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -27,15 +28,15 @@ import java.util.WeakHashMap
  *  - Stock QS lives OUTSIDE QuickQSPanel; further pull switches to Funtouch's
  *    blank 15-dot expanded QS page; shade intercepts vertical slider drags.
  *
- * Design: ONE full-screen [Ios27ControlCenterOverlay] is attached to the
- * first full-screen root (NotificationShadeWindowView). A
- * [SplitEdgeGestureCatcher] strip is attached to every shade/status-bar root
- * and wired to that same overlay. Touches in the top-right 40% that drag down
- * are swallowed so Funtouch's stock QS never opens; left/center drags return
- * false so the normal notification shade is untouched.
+ * Design: ONE full-screen [Ios27ControlCenterOverlay] is attached ONLY to the
+ * full-screen NotificationShadeWindowView. A [SplitEdgeGestureCatcher] strip is
+ * attached to every shade/status-bar root and wired to that same overlay.
+ * Touches in the top-right 40% that drag down are swallowed so Funtouch's stock
+ * QS never opens; left/center drags return false so the normal notification
+ * shade is untouched.
  *
  * Crash safety: every callback is wrapped in runCatching and logs
- * [MainHook.TAG] ERROR on failure. Views are only added, never removed.
+ * [MainHook.TAG] ERROR on failure.
  */
 object IosControlCenterHook {
 
@@ -43,6 +44,7 @@ object IosControlCenterHook {
     private const val TAG_CATCHER = "FunGlass-catcher"
 
     private val attached = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
+    private var shadeRoot: WeakReference<ViewGroup>? = null
     private var primaryOverlay: WeakReference<Ios27ControlCenterOverlay>? = null
 
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
@@ -71,6 +73,30 @@ object IosControlCenterHook {
                 }
             }
         })
+        runCatching {
+            val shadeClass = XposedHelpers.findClass(
+                "com.android.systemui.shade.NotificationShadeWindowView",
+                lpparam.classLoader
+            )
+            XposedBridge.hookAllMethods(shadeClass, "dispatchKeyEvent", object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val event = param.args.getOrNull(0) as? KeyEvent ?: return@runCatching
+                        if (event.keyCode != KeyEvent.KEYCODE_BACK) return@runCatching
+                        if (event.action != KeyEvent.ACTION_UP) return@runCatching
+                        val overlay = primaryOverlay?.get() ?: return@runCatching
+                        if (overlay.isShowing) {
+                            overlay.close()
+                            param.result = true
+                        }
+                    }.onFailure {
+                        XposedBridge.log("${MainHook.TAG} ERROR: CC back key: $it")
+                    }
+                }
+            })
+        }.onFailure {
+            XposedBridge.log("${MainHook.TAG} ERROR: CC back hook: $it")
+        }
         XposedBridge.log("${MainHook.TAG} CC shade-root attach hooked (Phase 2D)")
     }
 
@@ -86,21 +112,13 @@ object IosControlCenterHook {
             if (id != 0) baseRes.getDimensionPixelSize(id) else dp(28)
         }.getOrDefault(dp(28))
 
-        // Reuse the one full-screen overlay across every root. Creating a
-        // second one inside the 88px StatusBarWindowView clips it to the
-        // status-bar strip, which is exactly the Phase 2C fallback we must
-        // not reintroduce.
-        val existing = primaryOverlay?.get()
-        val shared: Ios27ControlCenterOverlay = if (existing != null && existing.parent != null) {
-            existing
-        } else {
-            val moduleRes = runCatching {
-                XModuleResources.createInstance(MainHook.modulePath, baseRes as? XResources)
-            }.getOrNull() ?: baseRes
-            val created = Ios27ControlCenterOverlay(root, moduleRes)
-            primaryOverlay = WeakReference(created)
-            addOverlay(root, created)
-            created
+        val isShadeRoot = root.javaClass.name.contains("NotificationShadeWindowView")
+        if (isShadeRoot) {
+            shadeRoot = WeakReference(root)
+            // The 88px StatusBarWindowView would clip a MATCH_PARENT overlay to
+            // the status-bar strip (Phase 2C fallback), so the overlay is only
+            // ever parented to the full-screen shade root.
+            ensureOverlay()
         }
 
         if ((0 until root.childCount).none { root.getChildAt(it)?.tag == TAG_CATCHER }) {
@@ -111,8 +129,14 @@ object IosControlCenterHook {
                     statusBarHeight + dp(48),
                     android.view.Gravity.TOP
                 )
-                onOpen = { shared.open() }
-                isSuspended = { shared.isShowing }
+                canOpen = { ensureOverlay() != null }
+                onOpen = {
+                    runCatching { ensureOverlay()?.open() }
+                        .onFailure {
+                            XposedBridge.log("${MainHook.TAG} ERROR: CC open from catcher: $it")
+                        }
+                }
+                isSuspended = { primaryOverlay?.get()?.isShowing == true }
             }
             runCatching {
                 root.addView(catcher)
@@ -123,6 +147,25 @@ object IosControlCenterHook {
         }
 
         attached[root] = true
+    }
+
+    private fun ensureOverlay(): Ios27ControlCenterOverlay? {
+        val existing = primaryOverlay?.get()
+        if (existing != null) {
+            if (existing.parent == null) {
+                shadeRoot?.get()?.let { addOverlay(it, existing) }
+            }
+            return existing
+        }
+        val root = shadeRoot?.get() ?: return null
+        val baseRes = root.resources
+        val moduleRes = runCatching {
+            XModuleResources.createInstance(MainHook.modulePath, baseRes as? XResources)
+        }.getOrNull() ?: baseRes
+        val created = Ios27ControlCenterOverlay(root, moduleRes)
+        primaryOverlay = WeakReference(created)
+        addOverlay(root, created)
+        return created
     }
 
     private fun addOverlay(root: ViewGroup, overlay: Ios27ControlCenterOverlay) {

@@ -1,4 +1,4 @@
-﻿package dev.funglass.xposed.kit
+package dev.funglass.xposed.kit
 
 import android.content.Context
 import android.view.MotionEvent
@@ -31,6 +31,9 @@ class SplitEdgeGestureCatcher(context: Context) : View(context) {
     /** Called when the right-edge pull crosses the 20dp threshold. */
     var onOpen: () -> Unit = {}
 
+    /** Gate checked on ACTION_DOWN; false lets the stock status bar handle it. */
+    var canOpen: () -> Boolean = { true }
+
     /** Suppresses the catcher while the overlay is visible. */
     var isSuspended: () -> Boolean = { false }
 
@@ -45,7 +48,7 @@ class SplitEdgeGestureCatcher(context: Context) : View(context) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     fired = false
-                    if (event.x < width * 0.60f) {
+                    if (event.x < width * 0.60f || !canOpen()) {
                         tracking = false
                         return false
                     }
@@ -61,7 +64,6 @@ class SplitEdgeGestureCatcher(context: Context) : View(context) {
                     val dy = event.y - downY
                     if (!fired && dy > dpf(20) && dy > kotlin.math.abs(dx)) {
                         fired = true
-                        tracking = false
                         onOpen()
                     }
                     return true
@@ -69,6 +71,7 @@ class SplitEdgeGestureCatcher(context: Context) : View(context) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val wasTracking = tracking
                     tracking = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
                     return wasTracking
                 }
             }
