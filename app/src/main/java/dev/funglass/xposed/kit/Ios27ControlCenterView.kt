@@ -118,7 +118,7 @@ class Ios27ControlCenterView(
             rebuildBackground(this, mode, false, dp(28))
         }
 
-        fun setActive(on: Boolean) {
+        fun applyActive(on: Boolean) {
             active = on
             (background as? IosLiquidGlassDrawable)?.update(on)
             icon.alpha = if (on) 1f else 0.82f
@@ -162,7 +162,7 @@ class Ios27ControlCenterView(
             setOnTouchListener(BoundlessPress())
         }
 
-        fun setFraction(f: Float) {
+        fun applyFraction(f: Float) {
             val clamped = f.coerceIn(0.02f, 1f)
             if (clamped == fraction) return
             fraction = clamped
@@ -254,7 +254,7 @@ class Ios27ControlCenterView(
         middle.addView(tiles)
         brightness.onFractionChange = { f -> setBrightness(f) }
         volume.onFractionChange = { f -> setVolume(f) }
-        volume.setFraction(readVolumeFraction())
+        volume.applyFraction(readVolumeFraction())
         middle.addView(brightness)
         middle.addView(volume)
 
@@ -277,7 +277,7 @@ class Ios27ControlCenterView(
         wireMedia()
         wireQuickActions()
         refreshConnectivityStates()
-        brightness.setFraction(readBrightnessFraction())
+        brightness.applyFraction(readBrightnessFraction())
     }
 
     private fun squircle(content: View): FrameLayout {
@@ -352,7 +352,7 @@ class Ios27ControlCenterView(
                 ) == 0
                 Settings.Global.putInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, if (on) 1 else 0)
                 context.sendBroadcast(Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED).putExtra("state", on))
-                airplane.setActive(on)
+                airplane.applyActive(on)
             }
         }
         cellular.setOnClickListener {
@@ -360,7 +360,7 @@ class Ios27ControlCenterView(
                 val tm = context.getSystemService(TelephonyManager::class.java)
                 val on = !(tm?.isDataEnabled ?: false)
                 tm?.setDataEnabled(on)
-                cellular.setActive(on)
+                cellular.applyActive(on)
             }
         }
         wifi.setOnClickListener {
@@ -368,7 +368,7 @@ class Ios27ControlCenterView(
                 val wm = context.getSystemService(WifiManager::class.java)
                 val on = !(wm?.isWifiEnabled ?: false)
                 wm?.setWifiEnabled(on)
-                wifi.setActive(on)
+                wifi.applyActive(on)
             }
         }
         bluetooth.setOnClickListener {
@@ -376,7 +376,7 @@ class Ios27ControlCenterView(
                 val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
                 val on = !(adapter?.isEnabled ?: false)
                 if (on) adapter?.enable() else adapter?.disable()
-                bluetooth.setActive(on)
+                bluetooth.applyActive(on)
             }
         }
         orientationLock.setOnClickListener {
@@ -389,7 +389,7 @@ class Ios27ControlCenterView(
                     Settings.System.ACCELEROMETER_ROTATION,
                     if (locked) 1 else 0
                 )
-                orientationLock.setActive(!locked)
+                orientationLock.applyActive(!locked)
             }
         }
         dnd.setOnClickListener {
@@ -401,22 +401,22 @@ class Ios27ControlCenterView(
                     if (on) android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY
                     else android.app.NotificationManager.INTERRUPTION_FILTER_ALL
                 )
-                dnd.setActive(on)
+                dnd.applyActive(on)
             }
         }
     }
 
     private fun refreshConnectivityStates() {
         runCatching {
-            airplane.setActive(Settings.Global.getInt(
+            airplane.applyActive(Settings.Global.getInt(
                 context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0
             ) == 1)
-            cellular.setActive(context.getSystemService(TelephonyManager::class.java)?.isDataEnabled == true)
-            wifi.setActive(context.getSystemService(WifiManager::class.java)?.isWifiEnabled == true)
-            orientationLock.setActive(Settings.System.getInt(
+            cellular.applyActive(context.getSystemService(TelephonyManager::class.java)?.isDataEnabled == true)
+            wifi.applyActive(context.getSystemService(WifiManager::class.java)?.isWifiEnabled == true)
+            orientationLock.applyActive(Settings.System.getInt(
                 context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1
             ) == 0)
-            dnd.setActive(context.getSystemService(
+            dnd.applyActive(context.getSystemService(
                 android.app.NotificationManager::class.java
             )?.currentInterruptionFilter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
         }
@@ -461,7 +461,7 @@ class Ios27ControlCenterView(
 
     private fun updateMediaPlayback(state: android.media.session.PlaybackState?) {
         val playing = state?.state == android.media.session.PlaybackState.STATE_PLAYING
-        playPause.setActive(playing)
+        playPause.applyActive(playing)
         runCatching {
             playPause.getChildAt(0)?.let { icon ->
                 (icon as? ImageView)?.setImageDrawable(
@@ -548,7 +548,7 @@ class Ios27ControlCenterView(
             } ?: return@runCatching
             cm.setTorchMode(cameraId, next)
             torchOn = next
-            flashlight.setActive(next)
+            flashlight.applyActive(next)
         }
     }
 
@@ -578,8 +578,8 @@ class Ios27ControlCenterView(
         runCatching {
             BackdropBlur.apply(this, dp(14))
             refreshConnectivityStates()
-            volume.setFraction(readVolumeFraction())
-            brightness.setFraction(readBrightnessFraction())
+            volume.applyFraction(readVolumeFraction())
+            brightness.applyFraction(readBrightnessFraction())
         }.onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC attach: $it") }
         XposedBridge.log("${MainHook.TAG} Ios27ControlCenterView attached")
     }
