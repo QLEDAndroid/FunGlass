@@ -1,0 +1,230 @@
+﻿
+== classes.dex Lcom/android/systemui/battery/BatteryMeterView; super= Landroid/widget/LinearLayout;
+  FIELDS:
+    Ljava/lang/String; TAG
+    Lcom/android/systemui/battery/BatteryMeterView$BatteryEstimateFetcher; mBatteryEstimateFetcher
+    Lcom/vivo/systemui/battery/VivoBaseBatteryIconView; mBatteryIconView
+    Landroid/widget/TextView; mBatteryPercentView
+    Z mBatteryStateUnknown
+    Z mDisplayShieldEnabled
+    Lcom/android/systemui/DualToneHandler; mDualToneHandler
+    Ljava/lang/String; mEstimateText
+    Z mIsBatteryDefender
+    Z mIsIncompatibleCharging
+    Z mIsStaticColor
+    I mLevel
+    I mPercentageStyleId
+    Z mPluggedIn
+    Z mPowerSaveEnabled
+    Z mShowPercentAvailable
+    I mShowPercentMode
+    I mShowPercentType
+    I mTextColor
+    I mUiMode
+    Lcom/android/systemui/battery/unified/BatteryDrawableState; mUnifiedBatteryState
+    Landroid/graphics/drawable/Drawable; mUnknownStateDrawable
+  METHODS:
+    <init>(B,B)V
+    getCurrentColorProfile()Lcom/android/systemui/battery/unified/ColorProfile;
+    getUnknownStateDrawable()Landroid/graphics/drawable/Drawable;
+    setBatteryDrawableState(B)V
+    addPercentView(B)V
+    generateDefaultLayoutParams()Landroid/view/ViewGroup$LayoutParams;
+    generateLayoutParams(B)Landroid/view/ViewGroup$LayoutParams;
+    generateLayoutParams(B)Landroid/view/ViewGroup$LayoutParams;
+    getBatteryAttribution(B)Landroid/graphics/drawable/Drawable;
+    getBatteryPercentView()Landroid/widget/TextView;
+    getBatteryPercentViewText()Ljava/lang/CharSequence;
+    getOverlay()Landroid/view/ViewOverlay;
+    getUnifiedBatteryState()Lcom/android/systemui/battery/unified/BatteryDrawableState;
+    hasOverlappingRendering()Z
+    isCharging()Z
+    onConfigurationChanged(B)V
+    onDarkChanged(B,B,B)V
+    onIsBatteryDefenderChanged(B)V
+    onIsIncompatibleChargingChanged(B)V
+    onPowerSaveChanged(B)V
+    scaleBatteryMeterViews()V
+    setBatteryEstimateFetcher(B)V
+    setColorsFromContext(B)V
+    setDisplayShieldEnabled(B)V
+    setForceShowPercent(B)V
+    setPercentShowMode(B)V
+    setPercentTextAtCurrentLevel()V
+    setStaticColor(B)V
+    setUnifiedBatteryColors(B)V
+    updateBatteryStyle()V
+    updateColors(B,B,B)V
+    updateContentDescription()V
+    updatePercentPadding()V
+    updatePercentText()V
+    updatePercentView()V
+    updateShowPercent(B)V
+
+== classes2.dex Lcom/android/systemui/statusbar/StatusBarIconView; super= Lcom/android/systemui/statusbar/AnimatedImageView;
+  FIELDS:
+    Lcom/android/systemui/ExpandHelper$1; DOT_APPEAR_AMOUNT
+    Lcom/android/systemui/ExpandHelper$1; ICON_APPEAR_AMOUNT
+    I mAnimationStartColor
+    Z mBlocked
+    I mCachedContrastBackgroundColor
+    Landroid/animation/ValueAnimator; mColorAnimator
+    Lcom/android/systemui/DisplayCutoutBaseView$$ExternalSyntheticLambda0; mColorUpdater
+    Landroid/content/res/Configuration; mConfiguration
+    I mContrastedDrawableColor
+    I mCurrentSetColor
+    I mDecorColor
+    Landroid/animation/ObjectAnimator; mDotAnimator
+    F mDotAppearAmount
+    Landroid/graphics/Paint; mDotPaint
+    F mDotRadius
+    F mDozeAmount
+    Lcom/vivo/vboostsdk/p; mDozer
+    I mDrawableColor
+    Lcom/android/internal/statusbar/StatusBarIcon; mIcon
+    F mIconAppearAmount
+    Landroid/animation/ObjectAnimator; mIconAppearAnimator
+    I mIconColor
+    Landroid/graphics/drawable/Drawable; mIconDrawable
+    F mIconScale
+    Z mIncreasedSize
+    Z mIsShelfIconView
+    Ljava/lang/Runnable; mLayoutRunnable
+    [F mMatrix
+    Landroid/graphics/ColorMatrixColorFilter; mMatrixColorFilter
+    Z mNeedColored
+    I mNewStatusBarIconSize
+    Z mNightMode
+    Landroid/service/notification/StatusBarNotification; mNotification
+    Landroid/graphics/drawable/Drawable; mNumberBackground
+    Landroid/graphics/Paint; mNumberPain
+    Ljava/lang/String; mNumberText
+    I mNumberX
+    I mNumberY
+    Ljava/lang/Runnable; mOnDismissListener
+    I mOriginalStatusBarIconSize
+    F mScaleToFitNewIconSize
+    Z mShowsConversation
+    Ljava/lang/String; mSlot
+    I mStaticDotRadius
+    I mStatusBarIconDrawingSize
+    I mStatusBarIconDrawingSizeIncreased
+    F mSystemIconIntrinsicHeight
+    Z mUseVivoRes
+    I mVisibleState
+  METHODS:
+    $r8$lambda$Sj3nywq9Er-eHrdRvcxy_fvxEW4(B,B)V
+    $r8$lambda$o7_HQz-hLUQD6GZJE5mcIccBmbU(B,B)V
+    <clinit>()V
+    <init>(B,B)V
+    <init>(B,B,B,Landroid/animation/TimeInterpolator;)V
+    getIconHeight()F
+    getVisibleStateString(B)Ljava/lang/String;
+    setColorInternal(B)V
+    setDozeAmount(B)V
+    debug(B)V
+    getContrastedStaticDrawableColor(B)I
+    getDotAppearAmount()F
+    getDrawingRect(B)V
+    getIcon(B)Landroid/graphics/drawable/Drawable;
+    getIconAppearAmount()F
+    getIconDrawable()Landroid/graphics/drawable/Drawable;
+    getIconScale()F
+    getIconScaleIncreased()F
+    getNeedColored()Z
+    getNotification()Landroid/service/notification/StatusBarNotification;
+    getSlot()Ljava/lang/String;
+    getSourceIcon()Landroid/graphics/drawable/Icon;
+    getStaticDrawableColor()I
+    getStatusBarIcon()Lcom/android/internal/statusbar/StatusBarIcon;
+    getVisibleState()I
+    hasOverlappingRendering()Z
+    isIconBlocked()Z
+    isIconVisible()Z
+    maybeUpdateIconScaleDimens()V
+    onConfigurationChanged(B)V
+    onDarkChanged(B,B,B)V
+    onDraw(B)V
+    onInitializeAccessibilityEvent(B)V
+    onLayout(B,B,B,Landroid/app/role/OnRoleHoldersChangedListener;,Landroid/app/ActivityOptions$LaunchCookie;)V
+    onMeasure(B,B)V
+    onRtlPropertiesChanged(B)V
+    onSizeChanged(B,B,B,I)V
+    placeNumber()V
+    reloadDimens$1()V
+    set(B)Z
+    setDecorColor(B)V
+    setDotAppearAmount(B)V
+    setDozing(B,B,B)V
+    setIconAppearAmount(B)V
+    setIconColor(B,B)V
+    setIncreasedSize(B)V
+    setIsShelfIconView(B)V
+    setNeedColored(B)V
+    setNotification(B)V
+    setNotification(B,B)V
+    setOnDismissListener(B)V
+    setShowsConversation(B)V
+    setStaticDrawableColor(B)V
+    setTintAlpha(B)V
+    setUseVivoResource(B)V
+    setVisibleState(B)V
+    setVisibleState(B,B)V
+    setVisibleState(B,B,B,I)V
+    toString()Ljava/lang/String;
+    updateContrastedStaticColor()V
+    updateDecorColor()V
+    updateDrawable()V
+    updateDrawable(B)Z
+    updateIconColor()V
+    updateIconDimens()V
+    updatePivot()V
+    useVivoResource()Z
+
+== classes2.dex Lcom/vivo/systemui/battery/VivoBatteryMeterView; super= Lcom/android/systemui/battery/BatteryMeterView;
+  FIELDS:
+    I CHARGE_VERSION
+    Z isOrdinaryCharging
+    I mBatteryStyleMode
+    I mChargeMode
+    Z mCharged
+    F mDarkIntensity
+    I mFlashChargeColor
+    Landroid/widget/ImageView; mFlashChargeIcon
+    I mFlashChargeMargin
+    I mIconTint
+    I mPlugType
+    Z mPlugging
+    I mReversePlugType
+    Ljava/util/ArrayList; mTintArea
+  METHODS:
+    $r8$lambda$TBSlSRuqbz3CY0h4pAzY8Z-aKQE(B)Ljava/lang/Integer;
+    <clinit>()V
+    <init>(B,B)V
+    getBatteryStyleMode()I
+    onBatteryLevelChanged(B,B,B,I,B,I,B)V
+    onDarkChanged(B,B,B)V
+    onPowerSaveChanged(B)V
+    updateBatteryChargIcon(B)V
+    updateBatteryStyle()V
+    updateColors(B,B,B)V
+    updatePercentPadding()V
+
+== classes2.dex Lcom/android/systemui/statusbar/pipeline/mobile/ui/view/ModernStatusBarMobileView; super= Lcom/android/systemui/statusbar/pipeline/shared/ui/view/ModernStatusBarView;
+  FIELDS:
+    I subId
+  METHODS:
+    <init>(B,B)V
+    constructAndBind(B,B,B,Landroid/animation/TimeInterpolator;)Lcom/android/systemui/statusbar/pipeline/mobile/ui/view/ModernStatusBarMobileView;
+    getSubId()I
+    setSubId(B)V
+    setVisibleState(B)V
+    toString()Ljava/lang/String;
+
+== classes2.dex Lcom/android/systemui/statusbar/pipeline/wifi/ui/view/ModernStatusBarWifiView; super= Lcom/android/systemui/statusbar/pipeline/shared/ui/view/ModernStatusBarView;
+  FIELDS:
+  METHODS:
+    <init>(B,B)V
+    constructAndBind(B,B,B)Lcom/android/systemui/statusbar/pipeline/wifi/ui/view/ModernStatusBarWifiView;
+    setVisibleState(B)V
+    toString()Ljava/lang/String;

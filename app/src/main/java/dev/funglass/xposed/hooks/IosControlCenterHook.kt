@@ -71,8 +71,11 @@ object IosControlCenterHook {
                         runCatching {
                             if (full) {
                                 injectInto(panel)
+                            } else if (panel.javaClass.name.contains("QuickQSPanel")) {
+                                injectInto(panel)
                             } else {
                                 hideStockChildren(panel)
+                                lazyInjectQuickQs(panel)
                             }
                         }.onFailure {
                             XposedBridge.log("${MainHook.TAG} ERROR: CC post $name: $it")
@@ -117,8 +120,10 @@ object IosControlCenterHook {
                 runCatching {
                     val root = param.thisObject as? View ?: return@runCatching
                     root.post {
-                        runCatching { hideById(root, "header") }
-                            .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it") }
+                        runCatching {
+                            hideById(root, "header")
+                            (root as? ViewGroup)?.let { lazyInjectQuickQs(it) }
+                        }.onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it") }
                     }
                 }.onFailure {
                     XposedBridge.log("${MainHook.TAG} ERROR: CC container attach: $it")
@@ -127,6 +132,59 @@ object IosControlCenterHook {
         })
     }
 
+    /**
+     * The Vivo QuickQSPanel class lives in the plugin class loader, so its hook
+     * may never resolve. When a stock QSPanel attaches, search its (bounded)
+     * subtree for the actual Vivo QuickQSPanel view and inject into that once.
+     */
+    private fun lazyInjectQuickQs(root: ViewGroup) = scheduleLazyInject(root, 0)
+
+    private fun scheduleLazyInject(root: ViewGroup, attempt: Int) {
+        root.postDelayed({
+            runCatching {
+                if (root.findViewWithTag<View>(TAG_CC) != null) return@runCatching
+                val target = findQuickQs(root)
+                if (target != null) {
+                    XposedBridge.log("${MainHook.TAG} CC lazy target: ${target.javaClass.name}")
+                    injectInto(target)
+                    return@runCatching
+                }
+                if (attempt < 6) scheduleLazyInject(root, attempt + 1)
+            }.onFailure {
+                XposedBridge.log("${MainHook.TAG} ERROR: CC lazy inject: $it")
+            }
+        }, if (attempt == 0) 250L else 400L)
+    }
+
+    private fun findQuickQs(panel: ViewGroup): ViewGroup? {
+        runCatching {
+            for (rid in arrayOf("quick_qs_panel", "quick_settings_panel", "expanded_qs_scroll_view")) {
+                var id = panel.resources.getIdentifier(rid, "id", MainHook.SYSTEMUI_PKG)
+                if (id == 0) id = panel.resources.getIdentifier(rid, "id", "com.vivo.systemuiplugin")
+                if (id == 0) id = panel.resources.getIdentifier(rid, "id", "com.android.systemui")
+                if (id == 0) continue
+                val v = runCatching { panel.findViewById<View>(id) }.getOrNull()
+                if (v is ViewGroup && v !== panel) return v
+            }
+        }
+        val queue = ArrayDeque<View>()
+        queue.add(panel)
+        var depth = 0
+        while (queue.isNotEmpty() && depth < 10) {
+            val size = queue.size
+            repeat(size) {
+                val v = queue.removeFirst()
+                val vg = v as? ViewGroup ?: return@repeat
+                if (vg !== panel && vg.javaClass.name.contains("QuickQSPanel")) return vg
+                for (i in 0 until vg.childCount) {
+                    val c = vg.getChildAt(i) ?: continue
+                    queue.add(c)
+                }
+            }
+            depth++
+        }
+        return null
+    }
     /** Full replacement: hide stock QS children, attach the iOS 27 view once. */
     private fun injectInto(panel: ViewGroup) {
         if (!panel.isAttachedToWindow) {
@@ -182,12 +240,22 @@ object IosControlCenterHook {
                     continue
                 }
                 if (child.javaClass.name.contains("QuickQSPanel")) continue
+                if (containsQuickQs(child)) continue
                 if (child.visibility != View.GONE) child.visibility = View.GONE
             }
         }.onFailure {
             XposedBridge.log("${MainHook.TAG} ERROR: CC hide children: $it")
         }
     }
+
+    private fun containsQuickQs(view: View): Boolean = runCatching {
+        if (view.javaClass.name.contains("QuickQSPanel")) return true
+        val vg = view as? ViewGroup ?: return false
+        for (i in 0 until vg.childCount) {
+            if (containsQuickQs(vg.getChildAt(i) ?: continue)) return true
+        }
+        false
+    }.getOrDefault(false)
 
     private fun isCcAncestor(view: View): Boolean = runCatching {
         view.findViewWithTag<View>(TAG_CC) != null
