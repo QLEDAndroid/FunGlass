@@ -1,4 +1,4 @@
-﻿package dev.funglass.xposed.kit
+package dev.funglass.xposed.kit
 
 import android.graphics.Canvas
 import android.graphics.ColorFilter
@@ -53,7 +53,6 @@ class BatteryPillDrawable(density: Float) : Drawable() {
     private var charging = false
     private var powerSave = false
     private var text = "100%"
-    private var lastLevel = Int.MIN_VALUE
 
     fun setBatteryState(percent: Int, charging: Boolean, powerSave: Boolean) {
         val clamped = percent.coerceIn(0, 100)
@@ -77,14 +76,6 @@ class BatteryPillDrawable(density: Float) : Drawable() {
         }
     }
 
-    override fun setLevel(level: Int): Boolean {
-        if (level != lastLevel) {
-            lastLevel = level
-            val pct = if (level in 0..100) level else (level / 100).coerceIn(0, 100)
-            setBatteryState(pct, charging, powerSave)
-        }
-        return super.setLevel(level)
-    }
 
     override fun getIntrinsicWidth(): Int = (bodyW + capW + gap).toInt()
     override fun getIntrinsicHeight(): Int = bodyH.toInt()

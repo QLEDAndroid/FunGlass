@@ -301,7 +301,7 @@ object StatusBarIconsHook {
     private fun swapToKit(view: ImageView, kitId: Int) {
         val modRes = moduleRes ?: return
         val state = kitStates.getOrPut(kitId) {
-            runCatching { modRes.fwd(kitId)?.constantState }.getOrNull() ?: return
+            runCatching { modRes.getDrawable(kitId, null)?.constantState }.getOrNull() ?: return
         }
         val drawable = runCatching { state.newDrawable(modRes) }.getOrNull() ?: return
         replacing.set(true)
