@@ -1,4 +1,4 @@
-﻿# FunGlass — Project Roadmap
+# FunGlass — Project Roadmap
 
 Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **Vivo V27 5G (`vivo V2231`)** running **Funtouch OS 15 (Android 15, API 35)** with **ReSukiSU + Zygisk Next + Vector (Xposed API 102)**.
 
@@ -23,6 +23,7 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] Add the `docs/vivo_v27_findings.md` capture template (rows stay _TBD_ until the device run)
 
 ## Phase 1 — iOS 27 Status Bar
+- [x] Map all Wi-Fi signal levels (deep-probe confirmed child ImageViews; pipeline sets drawables post-attach)
 - [ ] Map all Wi-Fi signal levels (`0`–`4`) to iOS 27 vector drawables
 - [ ] Map cellular signal levels (`0`–`4`) and network badges (`5G`, `4G`, `LTE`) to iOS 27 vectors
 - [ ] Replace alarm, Bluetooth, DND, and VoLTE status icons

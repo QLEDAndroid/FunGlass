@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
@@ -11,10 +11,20 @@ All notable changes, device test results, and milestones for **FunGlass** are do
 - Gap: 80-entry cap hit on keyguard/magazine views before QS tiles; drawable names not yet enumerated. Second pass with tighter filter planned.
 - Findings recorded in `docs/vivo_v27_findings.md`; Phase 0 checkboxes ticked in `ROADMAP.md`.
 
+### Device Test - Phase 0 Discovery Run 2 (2026-12-06)
+- Installed pass 2 APK (commit `55c974c`) after one-time uninstall of run 1 APK (signature changed to stable debug keystore `keystore/funglass-debug.jks`).
+- Reloaded SystemUI via `adb shell su -c "pkill -f com.android.systemui"`; user opened Control Center to attach QS tiles.
+- Pass 2 inspector active: `Inspector pass=2 attached=true maxEntries=160`.
+- Captured 47 unique classes + 24 deep-probe child lines; zero SystemUI crashes.
+- QS classes confirmed: `QSTileView`, `QSIconViewImpl`, `SignalTileView`, `AlphaControlledSignalTileView`, `PanelTileView`, `QuickStatusBarHeader`, `PagedTileLayout`, `SideLabelTileLayout`, `QQSPanelTileLayout`.
+- Deep-probe children of `ModernStatusBarWifiView` (`wifi_signal`, `wifi_in`, `wifi_out`), `ModernStatusBarMobileView` (`mobile_signal`, `mobile_type`, `ims_indicator`, `mobile_roaming`, `mobile_in`, `mobile_out`), and `VivoBatteryMeterView` (`VivoLandBatteryIconView`) recorded.
+- Findings updated in docs/vivo_v27_findings.md; ROADMAP.md checkboxes ticked.
+
 ### Build
 - GitHub Actions run `47583603621` (Build Debug APK) completed green on commit `a823888`; artifact `FunGlass-debug-apk` (4.4 MB, `app-debug.apk`) published.
 
 ### Changed
+- Added stable debug signing config (`signingConfigs.funGlassDebug`) + committed `keystore/funglass-debug.jks` so all CI builds share one certificate and `adb install -r` upgrades in place.
 - SystemUiInspectorHook: allocation-free case-insensitive keyword filter, extra clock/network/notification coverage, and a bounded 80-entry inspector log.
 - Added docs/vivo_v27_findings.md capture template for the Phase 0 device run.
 
