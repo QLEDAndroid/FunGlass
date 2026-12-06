@@ -12,7 +12,8 @@ import android.view.View
 /**
  * Solid iOS 27 status-bar battery capsule drawn directly in onDraw().
  *
- * 27dp x 13dp rounded capsule + 2dp x 5dp terminal nub (1dp gap). Translucent
+ * 25dp x 12.5dp iOS 27 rounded rectangle (3.5dp corner radius, flat top/bottom
+ * edges) + 2dp x 5dp terminal nub (1dp gap). Translucent
  * track + solid proportional fill (#30D158 charging / #FFFFFFFF normal /
  * #FF9F0A low-power / #FF453A <= 20%), centered bold digits WITHOUT '%'.
  *
@@ -26,7 +27,7 @@ class IosBatteryPillView(context: Context) : View(context) {
     private val capW = 2f * density
     private val gap = 1f * density
     private val capH = 5f * density
-    private val radius = 6.5f * density
+    private val radius = 3.5f * density
     private val textSize = 10f * density
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

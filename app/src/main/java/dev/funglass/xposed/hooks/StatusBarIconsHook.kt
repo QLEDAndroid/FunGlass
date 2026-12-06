@@ -1,6 +1,7 @@
-package dev.funglass.xposed.hooks
+﻿package dev.funglass.xposed.hooks
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.XModuleResources
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
@@ -19,6 +20,7 @@ import de.robv.android.xposed.callbacks.XC_InitPackageResources
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import dev.funglass.xposed.MainHook
 import dev.funglass.xposed.R
+import dev.funglass.xposed.kit.Ios27Tokens
 import dev.funglass.xposed.kit.IosBatteryPillView
 import java.util.Collections
 import java.util.WeakHashMap
@@ -34,6 +36,7 @@ object StatusBarIconsHook {
     private val wifiChildren = Collections.synchronizedMap(WeakHashMap<View, ImageView>())
     private val wifiSynced = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
     private val batteryPills = Collections.synchronizedMap(WeakHashMap<View, IosBatteryPillView>())
+    private val wifiWhiteTint = ColorStateList.valueOf(Ios27Tokens.BATTERY_NORMAL)
 
     fun initLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         runCatching { hookSignal(lpparam) }.onFailure { err("signal", it) }
@@ -94,6 +97,9 @@ object StatusBarIconsHook {
             ?: (findChild(view, "wifi_signal") as? ImageView)?.also { wifiChildren[view] = it } ?: return
         val raw = child.drawable?.level ?: return
         val icon = wifiIcon(raw) ?: return
+        // iOS 27: crisp bright #FFFFFFFF on both dark and light status bars.
+        if (child.imageTintList !== wifiWhiteTint) child.imageTintList = wifiWhiteTint
+        if (child.colorFilter != null) child.colorFilter = null
         if (child.drawable === icon) return
         icon.setLevel(raw)
         child.setImageDrawable(icon)
@@ -141,7 +147,12 @@ object StatusBarIconsHook {
     private fun installPill(parent: ViewGroup): IosBatteryPillView? {
         batteryPills[parent]?.let { return it }
         val pill = runCatching { IosBatteryPillView(parent.context) }.getOrNull() ?: return null
-        val lp = LinearLayout.LayoutParams(dp(parent.context, 27), dp(parent.context, 13))
+        val density = parent.resources.displayMetrics.density
+        // iOS 27 battery: 25dp x 12.5dp rounded rectangle (not a full capsule).
+        val lp = LinearLayout.LayoutParams(
+            (25f * density + 0.5f).toInt(),
+            (12.5f * density + 0.5f).toInt()
+        )
         lp.gravity = Gravity.CENTER_VERTICAL
         parent.addView(pill, lp)
         parent.background = null
