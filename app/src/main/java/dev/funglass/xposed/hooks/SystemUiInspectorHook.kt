@@ -20,6 +20,9 @@ import java.util.Collections
  * `batteryRemainingIcon` so Phase 1 hooks get exact ImageView targets.
  */
 object SystemUiInspectorHook {
+    /** Phase 1: discovery is complete; keep zero overhead unless explicitly re-enabled. */
+    private const val ENABLE_INSPECTOR = false
+
     private const val MAX_LOG_ENTRIES = 160
     private const val MAX_CHILD_ENTRIES = 160
     private const val MAX_PROBE_DEPTH = 4
@@ -114,7 +117,7 @@ object SystemUiInspectorHook {
     }
 
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEBUG || !ENABLE_INSPECTOR) return
         val hooked = XposedHelpers.findAndHookMethod(
             View::class.java,
             "onAttachedToWindow",
@@ -151,3 +154,4 @@ object SystemUiInspectorHook {
         XposedBridge.log("${MainHook.TAG} Inspector pass=2 attached=${hooked != null} maxEntries=$MAX_LOG_ENTRIES deepTargets=${DEEP_TARGETS.joinToString()}")
     }
 }
+
