@@ -1,9 +1,8 @@
-package dev.funglass.xposed.hooks
+﻿package dev.funglass.xposed.hooks
 
 import android.content.res.XModuleResources
 import android.content.res.XResources
 import android.view.KeyEvent
-import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import de.robv.android.xposed.XC_MethodHook
@@ -33,7 +32,9 @@ import java.util.WeakHashMap
  * attached to every shade/status-bar root and wired to that same overlay.
  * Touches in the top-right 40% that drag down are swallowed so Funtouch's stock
  * QS never opens; left/center drags return false so the normal notification
- * shade is untouched.
+ * shade is untouched. Back-key dismissal is hooked per-instance on the shade
+ * root's own class (avoids a second SystemUI classloader lookup that fails on
+ * some Vivo reloads).
  *
  * Crash safety: every callback is wrapped in runCatching and logs
  * [MainHook.TAG] ERROR on failure.
@@ -44,6 +45,7 @@ object IosControlCenterHook {
     private const val TAG_CATCHER = "FunGlass-catcher"
 
     private val attached = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
+    private val backKeyHooked = Collections.synchronizedSet(HashSet<String>())
     private var shadeRoot: WeakReference<ViewGroup>? = null
     private var primaryOverlay: WeakReference<Ios27ControlCenterOverlay>? = null
 
@@ -73,30 +75,6 @@ object IosControlCenterHook {
                 }
             }
         })
-        runCatching {
-            val shadeClass = XposedHelpers.findClass(
-                "com.android.systemui.shade.NotificationShadeWindowView",
-                lpparam.classLoader
-            )
-            XposedBridge.hookAllMethods(shadeClass, "dispatchKeyEvent", object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    runCatching {
-                        val event = param.args.getOrNull(0) as? KeyEvent ?: return@runCatching
-                        if (event.keyCode != KeyEvent.KEYCODE_BACK) return@runCatching
-                        if (event.action != KeyEvent.ACTION_UP) return@runCatching
-                        val overlay = primaryOverlay?.get() ?: return@runCatching
-                        if (overlay.isShowing) {
-                            overlay.close()
-                            param.result = true
-                        }
-                    }.onFailure {
-                        XposedBridge.log("${MainHook.TAG} ERROR: CC back key: $it")
-                    }
-                }
-            })
-        }.onFailure {
-            XposedBridge.log("${MainHook.TAG} ERROR: CC back hook: $it")
-        }
         XposedBridge.log("${MainHook.TAG} CC shade-root attach hooked (Phase 2D)")
     }
 
@@ -119,6 +97,7 @@ object IosControlCenterHook {
             // the status-bar strip (Phase 2C fallback), so the overlay is only
             // ever parented to the full-screen shade root.
             ensureOverlay()
+            hookBackKey(root)
         }
 
         if ((0 until root.childCount).none { root.getChildAt(it)?.tag == TAG_CATCHER }) {
@@ -147,6 +126,44 @@ object IosControlCenterHook {
         }
 
         attached[root] = true
+    }
+
+    private fun hookBackKey(root: ViewGroup) {
+        val className = root.javaClass.name
+        if (!backKeyHooked.add(className)) return
+        runCatching {
+            var cls: Class<*>? = root.javaClass
+            var method: java.lang.reflect.Method? = null
+            while (cls != null && method == null) {
+                method = XposedHelpers.findMethodExactIfExists(
+                    cls, "dispatchKeyEvent", KeyEvent::class.java
+                )
+                cls = cls.superclass
+            }
+            if (method == null) {
+                XposedBridge.log("${MainHook.TAG} CC back-key hook skipped (no dispatchKeyEvent on $className)")
+                return@runCatching
+            }
+            XposedBridge.hookMethod(method, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        val event = param.args.getOrNull(0) as? KeyEvent ?: return@runCatching
+                        if (event.keyCode != KeyEvent.KEYCODE_BACK) return@runCatching
+                        if (event.action != KeyEvent.ACTION_UP) return@runCatching
+                        val overlay = primaryOverlay?.get() ?: return@runCatching
+                        if (overlay.isShowing) {
+                            overlay.close()
+                            param.result = true
+                        }
+                    }.onFailure {
+                        XposedBridge.log("${MainHook.TAG} ERROR: CC back key: $it")
+                    }
+                }
+            })
+            XposedBridge.log("${MainHook.TAG} CC back-key hooked on $className")
+        }.onFailure {
+            XposedBridge.log("${MainHook.TAG} ERROR: CC back-key hook setup: $it")
+        }
     }
 
     private fun ensureOverlay(): Ios27ControlCenterOverlay? {
