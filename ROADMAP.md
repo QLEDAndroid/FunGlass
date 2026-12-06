@@ -1,4 +1,4 @@
-# FunGlass  EProject Roadmap
+# FunGlass 窶・Project Roadmap
 
 Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **Vivo V27 5G (`vivo V2231`)** running **Funtouch OS 15 (Android 15, API 35)** with **ReSukiSU + Zygisk Next + Vector (Xposed API 102)**.
 
@@ -8,12 +8,12 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 | :--- | :--- | :--- | :--- |
 | Phase 0: Discovery | `com.android.systemui` | Capture real Vivo Funtouch OS 15 class, ID, and drawable names via Vector logs | In Progress |
 | Phase 1: iOS 27 Status Bar | `com.android.systemui` | iOS Wi-Fi, 4-bar signal, 5G/LTE, alarm, DND, left bold SF clock, and battery pill | In Progress |
-| Phase 2: Liquid Glass QS & Notifications | `com.android.systemui` | Translucent frosted tiles, specular top rims, native Android 15 blur, glass cards | Planned |
+| Phase 2: Liquid Glass QS & Notifications | `com.android.systemui` | Translucent frosted tiles, specular top rims, native Android 15 blur, glass cards | In Progress |
 | Phase 3: Lockscreen Polish | `com.android.systemui` | iOS-style bold SF lockscreen clock/date, glass bottom shortcuts, clean notifications | Planned |
 | Phase 4: Launcher & Companion UI | `com.bbk.launcher2` & App | Glass dock pill, blurred folders, and in-app toggles/sliders in FunGlass app | Planned |
 | Phase 5: Built-in iOS 27 Apps Suite | `com.android.systemui` & system apps | Real iOS 27 app UIs via `<activity-alias>` per-app toggles (Tier 1-3) + SmoothCam fluid zoom | Planned |
 
-## Phase 0  ERuntime Discovery & CI Baseline
+## Phase 0 窶・Runtime Discovery & CI Baseline
 - [x] Scaffold Gradle + Kotlin + Xposed API 82 starter project
 - [x] Configure cloud-only GitHub Actions debug APK build (`.github/workflows/build.yml`)
 - [x] Add `AGENTS.md` and `SystemUiInspectorHook.kt` with `runCatching` guards
@@ -26,10 +26,10 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] Verify in-place `adb install -r` upgrade on device (run 2 pass-2 build, commit `01d13f0`)
 - [x] Capture QS tile tree automatically via `adb shell cmd statusbar expand-settings` / `collapse` (allowlisted in `AGENTS.md`)
 
-## Phase 1  EiOS 27 Status Bar
+## Phase 1 窶・iOS 27 Status Bar
 - [x] Map all Wi-Fi signal levels (deep-probe confirmed child ImageViews; pipeline sets drawables post-attach)
-- [x] Map all Wi-Fi signal levels (`0`–`4`) to iOS 27 vector drawables
-- [x] Map cellular signal levels (`0`–`4`) and network badges (`5G`, `4G`, `LTE`) to iOS 27 vectors
+- [x] Map all Wi-Fi signal levels (`0`窶伝4`) to iOS 27 vector drawables
+- [x] Map cellular signal levels (`0`窶伝4`) and network badges (`5G`, `4G`, `LTE`) to iOS 27 vectors
 - [x] Replace alarm, Bluetooth, and DND status icons (VoLTE pending live resource name)
 - [x] Hook Vivo's battery view to render iOS horizontal pill with centered percentage & charging indicator
 - [x] Adopt Apple Figma Kit exact tokens in `Ios27Tokens` (`#0088FF` blue, `#FF383C` red, 33dp tile / 25dp button / 23dp+26dp notification radii)
@@ -37,29 +37,32 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] iOS 27 battery rounded rectangle (3.5dp radius, 25dp x 12.5dp) + crisp `#FFFFFFFF` Wi-Fi tint
 - [ ] Tune status bar padding, icon spacing, and left-aligned bold San Francisco clock
 
-## Phase 2  ELiquid Glass Control Center & Notifications
-- [x] Hook Vivo Funtouch OS 15 Quick Settings tile containers (active & inactive states) — `PanelTileView`, `QSTileView`, `QSTileBaseView`, `QSTileViewImpl`
-- [x] Apply Liquid Glass `LayerDrawable` (translucent dark fill, Apple 33dp tile radius, `1dp` top specular rim) + 23dp notification cards (`NotificationBackgroundView`)
-- [ ] Evaluate AGSL single-pass glass shader (QWEA0) for API 35
-- [ ] Add Android 15 native `RenderEffect.createBlurEffect(...)` / window background blur where supported
-- [ ] Style brightness slider, volume panel, media player card, and notification cards with matching glass surfaces
+## Phase 2 窶・Liquid Glass Control Center & Notifications
 
-## Phase 3  ELockscreen
+- [x] Hook Vivo Funtouch OS 15 Quick Settings tile containers (active & inactive states) - `PanelTileView`, `QSTileView`, `QSTileBaseView`, `QSTileViewImpl` (Phase 2A; superseded by full replacement below)
+- [x] Phase 2B: real GPU AGSL Liquid Glass (`IosLiquidGlassDrawable`, API 35 `RuntimeShader`) - SDF rounded rect + analytic normal, angular Fresnel specular rim, dark `#141418@0.38` / blue `#0088FF` / green `#30D158` luminous fills, inner depth shadow, press highlight, cached Paint + zero per-frame allocations
+- [x] Phase 2B: full iOS 27 Control Center replacement (`IosControlCenterHook` + `Ios27ControlCenterView`) - stock Funtouch OS QS header/pills/toggles/brightness bar hidden via `View.GONE`; 2x2 connectivity + 2x2 Now Playing squircles, orientation-lock/DND tiles, two vertical glass capsule sliders (brightness/volume), flashlight/settings/calculator/camera quick actions
+- [x] Phase 2B: notification cards (`NotificationBackgroundView`) upgraded to 23dp AGSL Liquid Glass with angular specular rim; stock QS recolor logic removed from `LiquidGlassHook`
+- [x] Phase 2B: native backdrop blur bridge (`BackdropBlur`: `backgroundBlurRadius` / Vivo `SafeBlurRenderView` reflection, capped radius, toggle-safe)
+- [x] Phase 2B: Wi-Fi status-bar arcs forced to crisp full-alpha `#FFFFFFFF`
+- [ ] Device verify Phase 2B (open Control Center, check `Ios27ControlCenterView attached` log, zero `[FunGlass] ERROR`, no SystemUI crash/ANR)
+
+## Phase 3 窶・Lockscreen
 - [ ] Identify Vivo lockscreen clock and date views from runtime logs
 - [ ] Apply iOS-style bold San Francisco lockscreen typography and spacing
 - [ ] Style lockscreen camera/flashlight quick shortcuts as circular Liquid Glass buttons
 
-## Phase 4  ELauncher & Companion Settings App
+## Phase 4 窶・Launcher & Companion Settings App
 - [ ] Hook `com.bbk.launcher2` for glass dock pill and blurred folder backgrounds
 - [ ] Build companion UI in `MainActivity.kt` with per-feature toggles (Inspector, Status Bar, Battery Pill, Liquid Glass QS, Blur Radius)
 - [ ] Wire `XSharedPreferences` (world-readable via LSPosed/Vector `MODE_WORLD_READABLE`) so settings apply on SystemUI reload without rebuilding
 
-## Phase 5 ・Built-in iOS 27 Apps Suite
+## Phase 5 繝ｻBuilt-in iOS 27 Apps Suite
 Replace Android default apps with real iOS 27 UI using `<activity-alias>` per-app toggles so each app can be enabled/disabled independently without touching the real Activity.
 
-- [ ] **Tier 1 — Core Utilities**: Calculator, Notes, Clock, Voice Memos (real iOS 27 layout + SF typography + Liquid Glass controls)
-- [ ] **Tier 2 — Information**: Weather, Calendar, Files, Gallery (iOS 27 list/grid styling + glass headers)
-- [ ] **Tier 3 — System**: Settings, Phone, Camera (real iOS 27 UI; Camera with **SmoothCam-style fluid zoom** driven by `CONTROL_ZOOM_RATIO` for buttery 0.5x-10x pinch-zoom)
+- [ ] **Tier 1 窶・Core Utilities**: Calculator, Notes, Clock, Voice Memos (real iOS 27 layout + SF typography + Liquid Glass controls)
+- [ ] **Tier 2 窶・Information**: Weather, Calendar, Files, Gallery (iOS 27 list/grid styling + glass headers)
+- [ ] **Tier 3 窶・System**: Settings, Phone, Camera (real iOS 27 UI; Camera with **SmoothCam-style fluid zoom** driven by `CONTROL_ZOOM_RATIO` for buttery 0.5x-10x pinch-zoom)
 - [ ] Register `<activity-alias>` per app in `AndroidManifest.xml` so each replacement is individually toggleable; default disabled, enabled per-user
 - [ ] Bundle the 94 extracted Apple iOS 27 system app icons from `apple_ios27_app_icons_webp/` into `mipmap-xxxhdpi` for 1:1 icon fidelity
 - [ ] Reuse `Ios27Tokens` colors (`#0088FF` / `#FF383C`) and corner radii (`33dp` tiles / `25dp` buttons / `23-26dp` cards) across every Tier UI

@@ -1,4 +1,4 @@
-﻿package dev.funglass.xposed.hooks
+package dev.funglass.xposed.hooks
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -99,6 +99,7 @@ object StatusBarIconsHook {
         val icon = wifiIcon(raw) ?: return
         // iOS 27: crisp bright #FFFFFFFF on both dark and light status bars.
         if (child.imageTintList !== wifiWhiteTint) child.imageTintList = wifiWhiteTint
+        child.alpha = 1f
         if (child.colorFilter != null) child.colorFilter = null
         if (child.drawable === icon) return
         icon.setLevel(raw)

@@ -1,4 +1,4 @@
-package dev.funglass.xposed
+﻿package dev.funglass.xposed
 
 import de.robv.android.xposed.IXposedHookInitPackageResources
 import de.robv.android.xposed.IXposedHookLoadPackage
@@ -6,6 +6,7 @@ import de.robv.android.xposed.IXposedHookZygoteInit
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.callbacks.XC_InitPackageResources
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import dev.funglass.xposed.hooks.IosControlCenterHook
 import dev.funglass.xposed.hooks.LiquidGlassHook
 import dev.funglass.xposed.hooks.StatusBarIconsHook
 import dev.funglass.xposed.hooks.SystemUiInspectorHook
@@ -28,13 +29,15 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage, IXposedHookInitP
         runCatching {
             if (lpparam.packageName != SYSTEMUI_PKG) return
 
-            XposedBridge.log("$TAG Hooking $SYSTEMUI_PKG on Funtouch OS 15 (lightweight mode)")
+            XposedBridge.log("$TAG Hooking $SYSTEMUI_PKG on Funtouch OS 15 (Phase 2B iOS 27 Control Center)")
             runCatching { SystemUiInspectorHook.init(lpparam) }
                 .onFailure { XposedBridge.log("$TAG Inspector error: $it") }
             runCatching { StatusBarIconsHook.initLoadPackage(lpparam) }
                 .onFailure { XposedBridge.log("$TAG StatusBar hook error: $it") }
             runCatching { LiquidGlassHook.init(lpparam) }
                 .onFailure { XposedBridge.log("$TAG LiquidGlass hook error: $it") }
+            runCatching { IosControlCenterHook.init(lpparam) }
+                .onFailure { XposedBridge.log("$TAG ControlCenter hook error: $it") }
         }.onFailure { XposedBridge.log("$TAG handleLoadPackage error: $it") }
     }
 

@@ -12,32 +12,20 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * Phase 2A: iOS 27 Liquid Glass for Control Center tiles + notification cards.
+ * Phase 2B: iOS 27 Liquid Glass for notification cards only.
+ *
+ * QS tile recoloring was REMOVED in Phase 2B - the stock Funtouch OS Control
+ * Center is replaced wholesale by [IosControlCenterHook] /
+ * [dev.funglass.xposed.kit.Ios27ControlCenterView].
  *
  * REA evidence (device_dump/SystemUI.apk DEX):
- *  - com.vivo.systemui.qs.paneltile.PanelTileView#handleStateChanged()V
- *  - com.vivo.systemui.qs.tileimpl.QSTileBaseView#handleStateChanged()V
- *  - com.vivo.systemui.qs.tileimpl.QSTileView#handleStateChanged()V
- *  - com.android.systemui.qs.tileimpl.QSTileViewImpl#handleStateChanged()V
  *  - com.android.systemui.statusbar.notification.row.NotificationBackgroundView
  *      #setCustomBackground(Drawable) / #updateBackground()
  *
- * Every callback is wrapped in runCatching (zero SystemUI crash policy). Drawables
- * come from Ios27Tokens ConstantState caches so no building happens per frame;
- * all work happens on state changes only.
+ * Every callback is wrapped in runCatching (zero SystemUI crash policy). Glass
+ * drawables use Ios27Tokens caches so nothing is built per frame.
  */
 object LiquidGlassHook {
-
-    /** Both in-APK and plugin-package variants seen across Vivo builds. */
-    private val TILE_CLASSES = arrayOf(
-        "com.vivo.systemui.qs.paneltile.PanelTileView",
-        "com.vivo.systemui.qs.tileimpl.QSTileView",
-        "com.vivo.systemui.qs.tileimpl.QSTileBaseView",
-        "com.android.systemui.qs.tileimpl.QSTileViewImpl",
-        "com.vivo.systemuiplugin.qs.paneltile.PanelTileView",
-        "com.vivo.systemuiplugin.qs.tileimpl.QSTileView",
-        "com.vivo.systemuiplugin.qs.tileimpl.QSTileBaseView"
-    )
 
     private const val NOTIF_VIEW =
         "com.android.systemui.statusbar.notification.row.NotificationBackgroundView"
@@ -45,34 +33,8 @@ object LiquidGlassHook {
     private val notifStyled = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
 
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
-        val seen = HashSet<Class<*>>()
-        for (name in TILE_CLASSES) {
-            runCatching { hookTile(name, lpparam, seen) }
-                .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass $name: $it") }
-        }
         runCatching { hookNotifications(lpparam) }
             .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass notifications: $it") }
-    }
-
-    private fun hookTile(
-        name: String,
-        lpparam: XC_LoadPackage.LoadPackageParam,
-        seen: MutableSet<Class<*>>
-    ) {
-        val cls = XposedHelpers.findClassIfExists(name, lpparam.classLoader) ?: return
-        if (!seen.add(cls)) return
-        XposedBridge.hookAllMethods(cls, "handleStateChanged", object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
-                runCatching {
-                    val tileView = param.thisObject as? View ?: return@runCatching
-                    val active = tileView.isSelected || tileView.isActivated
-                    tileView.background = Ios27Tokens.getQsTileGlass(tileView.resources, active)
-                }.onFailure {
-                    XposedBridge.log("${MainHook.TAG} ERROR: LiquidGlass tile $name: $it")
-                }
-            }
-        })
-        XposedBridge.log("${MainHook.TAG} LiquidGlass tile hooked: $name")
     }
 
     private fun hookNotifications(lpparam: XC_LoadPackage.LoadPackageParam) {

@@ -3,6 +3,14 @@
 All notable changes, device test results, and milestones for **FunGlass** are documented in this file.
 
 ## [Unreleased]
+
+### Phase 2B — Real AGSL Liquid Glass + iOS 27 Control Center Replacement (2026-12-06)
+- `IosLiquidGlassDrawable` (API 35 `android.graphics.RuntimeShader` AGSL): SDF rounded-rect + gradient normal analytic Fresnel rim (`abs(dot(grad, float2(cos(0.785), sin(0.785))))`), opposing-corner specular highlights fading along straight edges; no flat chalky white border, no vertical gray gradient. Luminous dark `#141418@0.38` inactive / `#0088FF` active / `#30D158` green fill, inner depth shadow, touch press highlight. Cached `Paint` + uniform setters, zero per-frame allocations.
+- Full Control Center replacement (`IosControlCenterHook`): hooks Vivo `QuickQSPanel` / `QSPanel` container, hides stock header/pills/toggles/brightness bar (`View.GONE` / `alpha = 0f`), injects `Ios27ControlCenterView` without breaking shade expand/collapse gestures. 2x2 connectivity squircle, 2x2 Now Playing (MediaSessionManager), orientation-lock + DND tiles, vertical brightness/volume capsule sliders, flashlight/settings/calculator/camera quick actions. Old QS recolor removed from `LiquidGlassHook`.
+- Notifications: `NotificationBackgroundView` upgraded to 23dp `IosLiquidGlassDrawable` with angular AGSL specular rim (no uniform chalky outline).
+- `BackdropBlur` bridge: `backgroundBlurRadius` + Vivo `SafeBlurRenderView` reflection for real backdrop blur behind glass, capped radius + toggle-safe.
+- Status bar: connected Wi-Fi arcs forced crisp full-alpha `#FFFFFFFF`.
+
 ### Phase 1 Polish + Phase 2A Liquid Glass (2026-12-06)
 - Battery pill: iOS 27 rounded rectangle — corner radius 3.5dp (was 6.5dp full capsule), 25dp x 12.5dp proportions, flat top/bottom edges (`IosBatteryPillView` + `installPill`).
 - Wi-Fi: `ModernStatusBarWifiView` `wifi_signal` ImageView forced to crisp bright `#FFFFFFFF` `imageTintList` (cached ColorStateList, no colorFilter) for connected and disconnected states.
