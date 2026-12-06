@@ -59,7 +59,7 @@ object StatusBarIconsHook {
                 icon.setBounds(src.bounds)
                 icon.draw(canvas)
                 param.setResult(null)
-            }.onFailure { err("SignalDrawable.draw", it) }
+            }.onFailure { err("SignalDrawable.draw", it) }.let { }
         })
         log("SignalDrawable hooked")
     }
@@ -75,7 +75,7 @@ object StatusBarIconsHook {
                     }
                     override fun onViewDetachedFromWindow(v: View) = Unit
                 })
-            }.onFailure { err("wifi ctor", it) }
+            }.onFailure { err("wifi ctor", it) }.let { }
         })
         log("ModernStatusBarWifiView hooked")
     }
@@ -110,7 +110,7 @@ object StatusBarIconsHook {
                     }
                     override fun onViewDetachedFromWindow(v: View) = Unit
                 })
-            }.onFailure { err("battery ctor", it) }
+            }.onFailure { err("battery ctor", it) }.let { }
         })
         XposedBridge.hookAllMethods(cls, "onBatteryLevelChanged", object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
