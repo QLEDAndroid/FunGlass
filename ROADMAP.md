@@ -27,8 +27,8 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 
 ## Phase 1  EiOS 27 Status Bar
 - [x] Map all Wi-Fi signal levels (deep-probe confirmed child ImageViews; pipeline sets drawables post-attach)
-- [ ] Map all Wi-Fi signal levels (`0`–`4`) to iOS 27 vector drawables
-- [ ] Map cellular signal levels (`0`–`4`) and network badges (`5G`, `4G`, `LTE`) to iOS 27 vectors
+- [x] Map all Wi-Fi signal levels (`0`–`4`) to iOS 27 vector drawables
+- [x] Map cellular signal levels (`0`–`4`) and network badges (`5G`, `4G`, `LTE`) to iOS 27 vectors
 - [x] Replace alarm, Bluetooth, and DND status icons (VoLTE pending live resource name)
 - [x] Hook Vivo's battery view to render iOS horizontal pill with centered percentage & charging indicator
 - [ ] Tune status bar padding, icon spacing, and left-aligned bold San Francisco clock
@@ -58,4 +58,3 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - Zero allocations in `onDraw` / scroll callbacks; reuse cached `Drawable.ConstantState`.
 - Default Liquid Glass uses lightweight translucent fills + 1dp specular rim; optional `RenderEffect` blur capped at `<= 18f` on static panels only.
 - `SystemUiInspectorHook` auto-stops after 80 unique classes to keep `SystemUI` snappy.
-
