@@ -1,10 +1,11 @@
-package dev.funglass.xposed.kit
+﻿package dev.funglass.xposed.kit
 
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.drawable.Drawable
 
@@ -34,7 +35,12 @@ enum class GlassMode {
  *  - BLUE / GREEN luminous glass for active tiles.
  *  - Pressed state lifts the fill via a highlight uniform.
  *
- * Instantiation is guarded to API 33+ (RuntimeShader) by [Ios27Tokens].
+ * Crash safety: every RuntimeShader / uniform call is wrapped in runCatching.
+ * If the shader fails to compile or a uniform set throws, the drawable flips
+ * to a cached software fallback and still draws a translucent rounded rect so
+ * SystemUI can never crash from a bad shader. draw() also guards against a
+ * software canvas (RuntimeShader is only valid on a hardware-accelerated
+ * canvas) and falls back to a plain [Paint] rounded rect.
  */
 class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
     radiusPx: Float,
@@ -42,35 +48,57 @@ class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
     active: Boolean = false
 ) : Drawable() {
 
-    private val shader: RuntimeShader = RuntimeShader(AGSL).apply {
-        setFloatUniform("uInactiveFill", 0.0784f, 0.0784f, 0.0941f, 0.38f)
-        setFloatUniform("uBlueFill", 0.0f, 0.5333f, 1.0f, 0.90f)
-        setFloatUniform("uGreenFill", 0.1882f, 0.8196f, 0.3451f, 0.90f)
-        setFloatUniform("uRadius", radiusPx)
-        setFloatUniform("uActive", if (active) 1f else 0f)
-        setFloatUniform("uPress", 0f)
-        setFloatUniform("uMode", when (mode) {
-            GlassMode.DARK -> 0f
-            GlassMode.BLUE -> 1f
-            GlassMode.GREEN -> 2f
-        })
+    private var radius: Float = radiusPx
+    private var width: Float = 0f
+    private var height: Float = 0f
+    private var activeMix: Float = if (active) 1f else 0f
+    private var pressed: Boolean = false
+    private var modeValue: Float = when (mode) {
+        GlassMode.DARK -> 0f
+        GlassMode.BLUE -> 1f
+        GlassMode.GREEN -> 2f
     }
+
+    private val shader: RuntimeShader? = runCatching { RuntimeShader(AGSL) }.getOrNull()
+    @Volatile private var shaderFailed: Boolean = shader == null
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = this@IosLiquidGlassDrawable.shader
+        this@IosLiquidGlassDrawable.shader?.let { s -> runCatching { this.shader = s }.onFailure { this@IosLiquidGlassDrawable.shaderFailed = true } }
     }
 
-    private var activeMix = if (active) 1f else 0f
-    private var pressed = false
-    private var radius = radiusPx
-    private var width = 0f
-    private var height = 0f
+    // Cached fallback objects (zero per-frame allocation).
+    private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+    private val fallbackRect = RectF()
+
+    private fun setFloat(name: String, vararg values: Float) {
+        val s = shader ?: return
+        if (shaderFailed) return
+        runCatching { s.setFloatUniform(name, *values) }.onFailure { shaderFailed = true }
+    }
+
+    init {
+        setFloat("uInactiveFill", 0.0784f, 0.0784f, 0.0941f, 0.38f)
+        setFloat("uBlueFill", 0.0f, 0.5333f, 1.0f, 0.90f)
+        setFloat("uGreenFill", 0.1882f, 0.8196f, 0.3451f, 0.90f)
+        setFloat("uRadius", radiusPx)
+        setFloat("uActive", activeMix)
+        setFloat("uPress", 0f)
+        setFloat("uMode", modeValue)
+        setFloat("uSize", 1f, 1f)
+        setFloat("uOrigin", 0f, 0f)
+    }
+
+    private fun fallbackColor(): Int = when {
+        activeMix > 0.5f && modeValue > 1.5f -> 0xE630D158.toInt()
+        activeMix > 0.5f -> 0xE60088FF.toInt()
+        else -> 0x61141418.toInt()
+    }
 
     fun update(active: Boolean) {
         val next = if (active) 1f else 0f
         if (next != activeMix) {
             activeMix = next
-            shader.setFloatUniform("uActive", next)
+            setFloat("uActive", next)
             invalidateSelf()
         }
     }
@@ -78,7 +106,7 @@ class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
     fun update(radiusPx: Float, active: Boolean) {
         if (radiusPx != radius) {
             radius = radiusPx
-            shader.setFloatUniform("uRadius", radius)
+            setFloat("uRadius", radius)
         }
         update(active)
     }
@@ -90,13 +118,27 @@ class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
         if (w == width && h == height) return
         width = w
         height = h
-        shader.setFloatUniform("uSize", w, h)
-        shader.setFloatUniform("uOrigin", bounds.left.toFloat(), bounds.top.toFloat())
+        setFloat("uSize", w, h)
+        setFloat("uOrigin", 0f, 0f) // shader coords are drawable-local
     }
 
     override fun draw(canvas: Canvas) {
         if (bounds.isEmpty || width <= 0f || height <= 0f) return
-        canvas.drawRect(bounds, paint)
+        val s = shader
+        if (s != null && !shaderFailed && canvas.isHardwareAccelerated) {
+            runCatching { canvas.drawRect(bounds, paint) }
+                .onFailure {
+                    shaderFailed = true
+                    paint.shader = null
+                }
+            if (!shaderFailed) return
+        }
+        // Software canvas / shader failure fallback: plain rounded rect.
+        fallbackPaint.color = fallbackColor()
+        fallbackPaint.alpha = paint.alpha
+        fallbackPaint.colorFilter = paint.colorFilter
+        fallbackRect.set(bounds)
+        runCatching { canvas.drawRoundRect(fallbackRect, radius, radius, fallbackPaint) }
     }
 
     override fun isStateful(): Boolean = true
@@ -105,7 +147,7 @@ class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
         val next = state.contains(android.R.attr.state_pressed)
         if (next != pressed) {
             pressed = next
-            shader.setFloatUniform("uPress", if (next) 1f else 0f)
+            setFloat("uPress", if (next) 1f else 0f)
             invalidateSelf()
         }
         return true
@@ -113,10 +155,12 @@ class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
 
     override fun setAlpha(alpha: Int) {
         paint.alpha = alpha
+        invalidateSelf()
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         paint.colorFilter = colorFilter
+        invalidateSelf()
     }
 
     @Deprecated("Deprecated in Java")
@@ -124,6 +168,25 @@ class IosLiquidGlassDrawable @androidx.annotation.RequiresApi(33) constructor(
 
     override fun getIntrinsicWidth(): Int = -1
     override fun getIntrinsicHeight(): Int = -1
+
+    override fun getConstantState(): ConstantState = GlassConstantState(radius, modeValue, activeMix)
+
+    private inner class GlassConstantState(
+        private val csRadius: Float,
+        private val csMode: Float,
+        private val csActive: Float
+    ) : ConstantState() {
+        override fun newDrawable(): Drawable =
+            IosLiquidGlassDrawable(csRadius, glassMode(csMode), csActive > 0.5f)
+        override fun newDrawable(res: android.content.res.Resources?): Drawable = newDrawable()
+        override fun getChangingConfigurations(): Int = 0
+    }
+
+    private fun glassMode(value: Float): GlassMode = when {
+        value > 1.5f -> GlassMode.GREEN
+        value > 0.5f -> GlassMode.BLUE
+        else -> GlassMode.DARK
+    }
 
     companion object {
         /** Shared AGSL source; every drawable owns its own shader instance. */
@@ -170,13 +233,12 @@ half4 main(float2 fragCoord) {
     float rim = 1.0 - smoothstep(0.0, 3.0, abs(d));
     float spec = pow(fres, 4.0) * rim;
 
-    float4 base = uInactiveFill;
+    // Active fill: BLUE for DARK/BLUE tiles (iOS toggles), GREEN for Cellular.
+    float4 activeFill = uBlueFill;
     if (uMode > 1.5) {
-        base = uGreenFill;
-    } else if (uMode > 0.5) {
-        base = uBlueFill;
+        activeFill = uGreenFill;
     }
-    float4 fill = mix(uInactiveFill, base, uActive);
+    float4 fill = mix(uInactiveFill, activeFill, uActive);
 
     float vn = clamp((p.y + halfSize.y) / max(uSize.y, 1.0), 0.0, 1.0);
     float3 rgb = fill.rgb;

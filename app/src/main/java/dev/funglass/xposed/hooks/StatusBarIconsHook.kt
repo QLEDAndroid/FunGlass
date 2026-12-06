@@ -99,11 +99,15 @@ object StatusBarIconsHook {
         val icon = wifiIcon(raw) ?: return
         // iOS 27: crisp bright #FFFFFFFF on both dark and light status bars.
         if (child.imageTintList !== wifiWhiteTint) child.imageTintList = wifiWhiteTint
+        // Vivo dims the arcs via drawable-level / image alpha; force full alpha.
         child.alpha = 1f
+        child.imageAlpha = 255
         if (child.colorFilter != null) child.colorFilter = null
-        if (child.drawable === icon) return
+        icon.setAlpha(255)
+        if (child.drawable === icon) { child.invalidate(); return }
         icon.setLevel(raw)
         child.setImageDrawable(icon)
+        child.invalidate()
     }
 
     private fun hookBattery(lpparam: XC_LoadPackage.LoadPackageParam) {
@@ -197,6 +201,7 @@ object StatusBarIconsHook {
     private fun findChild(view: View, id: String): View? {
         val r = view.resources
         val resId = r.getIdentifier(id, "id", MainHook.SYSTEMUI_PKG).takeIf { it != 0 }
+            ?: r.getIdentifier(id, "id", "com.vivo.systemuiplugin").takeIf { it != 0 }
             ?: r.getIdentifier(id, "id", "android")
         return if (resId != 0) view.findViewById(resId) else null
     }

@@ -1,6 +1,7 @@
 package dev.funglass.xposed.hooks
 
 import android.content.res.XModuleResources
+import android.content.res.XResources
 import android.view.View
 import android.view.ViewGroup
 import de.robv.android.xposed.XC_MethodHook
@@ -20,11 +21,18 @@ import java.util.WeakHashMap
  *  - com.vivo.systemuiplugin.android.systemui.qs.QuickStatusBarHeader (id header)
  *  - com.android.systemui.shade.NotificationsQuickSettingsContainer
  *
- * The stock Funtouch OS QS children (Vivo header, Wi-Fi/Cellular pills, six
- * circular toggles, brightness bar) are hidden with View.GONE; a native
- * [Ios27ControlCenterView] is attached in their place. Only the panel's own
- * children are touched, so shade expand/collapse gestures on the parent
- * container keep working.
+ * The stock Funtouch OS QS children are replaced with a native
+ * [Ios27ControlCenterView]. Only the panel's own children are touched, so
+ * shade expand/collapse gestures on the parent container keep working.
+ *
+ * Crash safety:
+ *  - Injection is never done synchronously inside onAttachedToWindow; it is
+ *    always posted to the panel's own message queue after attach.
+ *  - Injection is idempotent via a view tag, so repeated attaches cannot
+ *    stack duplicate views.
+ *  - Only the QuickQSPanel gets the full replacement; the wider QSPanel
+ *    containers only have the stock header hidden to avoid nested injection.
+ *  - Every hook callback and every view mutation is wrapped in runCatching.
  */
 object IosControlCenterHook {
 
@@ -34,13 +42,16 @@ object IosControlCenterHook {
     private const val HEADER = "com.vivo.systemuiplugin.android.systemui.qs.QuickStatusBarHeader"
     private const val CONTAINER = "com.android.systemui.shade.NotificationsQuickSettingsContainer"
 
-    private const val PHASE = "FunGlass"
+    private const val TAG_CC = "FunGlass-cc"
+    private const val TAG_HIDDEN = "FunGlass-hidden"
 
     private val injected = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
 
     fun init(lpparam: XC_LoadPackage.LoadPackageParam) {
-        for (name in arrayOf(QUICK_QS, QS_PANEL, VIVO_QS_PANEL)) {
-            runCatching { hookPanel(name, lpparam) }
+        runCatching { hookPanel(QUICK_QS, lpparam, full = true) }
+            .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC panel $QUICK_QS: $it") }
+        for (name in arrayOf(QS_PANEL, VIVO_QS_PANEL)) {
+            runCatching { hookPanel(name, lpparam, full = false) }
                 .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC panel $name: $it") }
         }
         runCatching { hookHeader(lpparam) }
@@ -49,13 +60,24 @@ object IosControlCenterHook {
             .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it") }
     }
 
-    private fun hookPanel(name: String, lpparam: XC_LoadPackage.LoadPackageParam) {
+    private fun hookPanel(name: String, lpparam: XC_LoadPackage.LoadPackageParam, full: Boolean) {
         val cls = XposedHelpers.findClassIfExists(name, lpparam.classLoader) ?: return
         XposedBridge.hookAllMethods(cls, "onAttachedToWindow", object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 runCatching {
                     val panel = param.thisObject as? ViewGroup ?: return@runCatching
-                    injectInto(panel)
+                    // Never mutate the hierarchy during attach; post instead.
+                    panel.post {
+                        runCatching {
+                            if (full) {
+                                injectInto(panel)
+                            } else {
+                                hideStockChildren(panel)
+                            }
+                        }.onFailure {
+                            XposedBridge.log("${MainHook.TAG} ERROR: CC post $name: $it")
+                        }
+                    }
                 }.onFailure {
                     XposedBridge.log("${MainHook.TAG} ERROR: CC attach $name: $it")
                 }
@@ -70,10 +92,19 @@ object IosControlCenterHook {
             override fun afterHookedMethod(param: MethodHookParam) {
                 runCatching {
                     val header = param.thisObject as? View ?: return@runCatching
-                    header.visibility = View.GONE
-                    XposedBridge.log("${MainHook.TAG} CC hid stock header")
+                    header.post {
+                        runCatching {
+                            if (header.tag != TAG_HIDDEN) {
+                                header.tag = TAG_HIDDEN
+                                header.visibility = View.GONE
+                                XposedBridge.log("${MainHook.TAG} CC hid stock header")
+                            }
+                        }.onFailure {
+                            XposedBridge.log("${MainHook.TAG} ERROR: CC hide header: $it")
+                        }
+                    }
                 }.onFailure {
-                    XposedBridge.log("${MainHook.TAG} ERROR: CC hide header: $it")
+                    XposedBridge.log("${MainHook.TAG} ERROR: CC header attach: $it")
                 }
             }
         })
@@ -85,34 +116,48 @@ object IosControlCenterHook {
             override fun afterHookedMethod(param: MethodHookParam) {
                 runCatching {
                     val root = param.thisObject as? View ?: return@runCatching
-                    hideById(root, "header")
-                    XposedBridge.log("${MainHook.TAG} CC container scanned")
+                    root.post {
+                        runCatching { hideById(root, "header") }
+                            .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it") }
+                    }
                 }.onFailure {
-                    XposedBridge.log("${MainHook.TAG} ERROR: CC container: $it")
+                    XposedBridge.log("${MainHook.TAG} ERROR: CC container attach: $it")
                 }
             }
         })
     }
 
-    /** Hides every stock child of the QS panel, then attaches the iOS 27 view. */
+    /** Full replacement: hide stock QS children, attach the iOS 27 view once. */
     private fun injectInto(panel: ViewGroup) {
-        if (injected.putIfAbsent(panel, true) != null) return
+        if (!panel.isAttachedToWindow) {
+            injected.remove(panel)
+            return
+        }
+        if (panel.findViewWithTag<View>(TAG_CC) != null) return
+        val already = synchronized(injected) { injected[panel] != null }
+        if (already) return
+        synchronized(injected) { injected[panel] = true }
         runCatching {
+            hideStockChildren(panel)
             val context = panel.context
-            val moduleRes = XModuleResources.createInstance(MainHook.modulePath, context.resources as? android.content.res.XResources)
-            for (i in 0 until panel.childCount) {
-                val child = panel.getChildAt(i) ?: continue
-                child.visibility = View.GONE
+            val moduleRes = runCatching {
+                XModuleResources.createInstance(MainHook.modulePath, context.resources as? XResources)
+            }.getOrNull()
+            if (moduleRes == null) {
+                XposedBridge.log("${MainHook.TAG} ERROR: CC module resources unavailable")
+                injected.remove(panel)
+                return
             }
             val cc = Ios27ControlCenterView(context, moduleRes)
-            cc.tag = "$PHASE-cc"
-            // Ask the host panel for its own LayoutParams subclass so no
-            // ClassCast / IllegalArgumentException can occur on Vivo ViewGroups.
+            cc.tag = TAG_CC
             val base = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            cc.layoutParams = (XposedHelpers.callMethod(panel, "generateLayoutParams", base) as? ViewGroup.LayoutParams) ?: base
+            val lp = runCatching {
+                XposedHelpers.callMethod(panel, "generateLayoutParams", base) as? ViewGroup.LayoutParams
+            }.getOrNull() ?: base
+            cc.layoutParams = lp
             panel.addView(cc)
             XposedBridge.log("${MainHook.TAG} Ios27ControlCenterView injected into ${panel.javaClass.simpleName}")
         }.onFailure {
@@ -121,13 +166,46 @@ object IosControlCenterHook {
         }
     }
 
+    /**
+     * Hides stock children, keeping the injected iOS 27 view visible.
+     *
+     * Never hides an ancestor of the injected view (outer QSPanel must keep the
+     * QuickQSPanel visible) and never hides the QuickQSPanel subtree itself.
+     */
+    private fun hideStockChildren(panel: ViewGroup) {
+        runCatching {
+            for (i in 0 until panel.childCount) {
+                val child = panel.getChildAt(i) ?: continue
+                if (child.tag == TAG_CC) continue
+                if (isCcAncestor(child)) {
+                    if (child.visibility != View.VISIBLE) child.visibility = View.VISIBLE
+                    continue
+                }
+                if (child.javaClass.name.contains("QuickQSPanel")) continue
+                if (child.visibility != View.GONE) child.visibility = View.GONE
+            }
+        }.onFailure {
+            XposedBridge.log("${MainHook.TAG} ERROR: CC hide children: $it")
+        }
+    }
+
+    private fun isCcAncestor(view: View): Boolean = runCatching {
+        view.findViewWithTag<View>(TAG_CC) != null
+    }.getOrDefault(false)
+
     private fun hideById(root: View, name: String) {
         runCatching {
             val res = root.resources
-            val id = res.getIdentifier(name, "id", MainHook.SYSTEMUI_PKG).takeIf { it != 0 }
-                ?: res.getIdentifier(name, "id", "com.vivo.systemuiplugin")
-            if (id != 0) {
-                root.findViewById<View>(id)?.visibility = View.GONE
+            var id = res.getIdentifier(name, "id", MainHook.SYSTEMUI_PKG)
+            if (id == 0) id = res.getIdentifier(name, "id", "com.vivo.systemuiplugin")
+            if (id == 0) return@runCatching
+            val view = runCatching { root.findViewById<View>(id) }.getOrNull() ?: return@runCatching
+            if (view.tag != TAG_HIDDEN) {
+                view.tag = TAG_HIDDEN
+                view.post {
+                    runCatching { view.visibility = View.GONE }
+                        .onFailure { XposedBridge.log("${MainHook.TAG} ERROR: CC hide $name: $it") }
+                }
             }
         }
     }

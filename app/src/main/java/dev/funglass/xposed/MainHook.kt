@@ -28,6 +28,16 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage, IXposedHookInitP
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         runCatching {
             if (lpparam.packageName != SYSTEMUI_PKG) return
+            // Main SystemUI process only; secondary processes must not count
+            // toward the boot guard or receive duplicate hooks.
+            val proc = runCatching { lpparam.processName }.getOrNull()
+            if (proc != null && proc != SYSTEMUI_PKG) return
+
+            // Bootloop Crash Guard: 3+ SystemUI inits in 25s => skip all hooks.
+            if (BootGuard.checkAndArm()) {
+                XposedBridge.log("$TAG hook init skipped (safe mode)")
+                return
+            }
 
             XposedBridge.log("$TAG Hooking $SYSTEMUI_PKG on Funtouch OS 15 (Phase 2B iOS 27 Control Center)")
             runCatching { SystemUiInspectorHook.init(lpparam) }
@@ -44,6 +54,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage, IXposedHookInitP
     override fun handleInitPackageResources(resparam: XC_InitPackageResources.InitPackageResourcesParam) {
         runCatching {
             if (resparam.packageName != SYSTEMUI_PKG) return
+            if (BootGuard.active) return
 
             runCatching { StatusBarIconsHook.initResources(resparam, modulePath) }
                 .onFailure { XposedBridge.log("$TAG Resource hook error: $it") }
