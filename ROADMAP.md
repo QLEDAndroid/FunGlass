@@ -21,6 +21,9 @@ Porting iOS 27 UI/UX (Status Bar, Battery Pill, and Liquid Glass surfaces) to **
 - [x] Enable module in Vector for `com.android.systemui` and reload via `pkill -f com.android.systemui`
 - [x] Record Vivo's live `[INSPECT]` class names, view IDs, and drawable names in `docs/vivo_v27_findings.md` (run 1, status bar + notification stack)
 - [x] Add the `docs/vivo_v27_findings.md` capture template (rows stay _TBD_ until the device run)
+- [x] Commit a stable debug keystore (`keystore/funglass-debug.jks`) and wire it into `signingConfigs` so `adb install -r` upgrades in place across CI builds
+- [x] Verify in-place `adb install -r` upgrade on device (run 2 pass-2 build, commit `01d13f0`)
+- [x] Capture QS tile tree automatically via `adb shell cmd statusbar expand-settings` / `collapse` (allowlisted in `AGENTS.md`)
 
 ## Phase 1 — iOS 27 Status Bar
 - [x] Map all Wi-Fi signal levels (deep-probe confirmed child ImageViews; pipeline sets drawables post-attach)

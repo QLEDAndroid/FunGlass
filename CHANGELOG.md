@@ -20,6 +20,13 @@ All notable changes, device test results, and milestones for **FunGlass** are do
 - Deep-probe children of `ModernStatusBarWifiView` (`wifi_signal`, `wifi_in`, `wifi_out`), `ModernStatusBarMobileView` (`mobile_signal`, `mobile_type`, `ims_indicator`, `mobile_roaming`, `mobile_in`, `mobile_out`), and `VivoBatteryMeterView` (`VivoLandBatteryIconView`) recorded.
 - Findings updated in docs/vivo_v27_findings.md; ROADMAP.md checkboxes ticked.
 
+### Device Test - Phase 0 Stable-Signature Verify (2026-12-06)
+- Pushed commit `01d13f0` (stable debug keystore + pass 2 run 2 docs); GitHub Actions run `47587228872` completed green; artifact `FunGlass-debug-apk` downloaded and installed.
+- One-time `adb uninstall dev.funglass.xposed` (old APK used ephemeral CI cert), then `adb install -r` installed commit `01d13f0`; a second `adb install -r` succeeded in place, confirming all future builds share one signature.
+- Reloaded SystemUI via `adb shell su -c "pkill -f com.android.systemui"`; opened/closed Control Center via new allowlisted `cmd statusbar expand-settings` / `collapse`.
+- Inspector re-captured 148 `[INSPECT]` lines (full QS tile tree, deep probes); zero `[FunGlass] ERROR` lines and zero SystemUI crashes.
+- `AGENTS.md` updated: allowlisted statusbar expand/collapse commands and documented `gh.exe` full path.
+
 ### Build
 - GitHub Actions run `47583603621` (Build Debug APK) completed green on commit `a823888`; artifact `FunGlass-debug-apk` (4.4 MB, `app-debug.apk`) published.
 

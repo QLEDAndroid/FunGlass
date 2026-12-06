@@ -20,6 +20,7 @@ Read-only discovery captured from `SystemUiInspectorHook` via Vector -> Log /
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | 2026-12-06 | `app-debug.apk` (commit `a92b349`) | `pkill -f com.android.systemui` | Module loaded; 80-entry inspector cap hit ~3s after restart; zero SystemUI crashes |
 | 2 | 2026-12-06 | `app-debug.apk` (commit `55c974c`, pass 2, cap 160) | `pkill -f com.android.systemui` after Control Center opened | Pass 2 active (`Inspector pass=2 attached=true maxEntries=160`); 47 unique classes + 24 deep-probe child lines captured; QS tiles fully enumerated; zero SystemUI crashes |
+| 3 | 2026-12-06 | `app-debug.apk` (commit `01d13f0`, stable-signature build) | `pkill -f com.android.systemui` then `cmd statusbar expand-settings` / `collapse` | Module reloaded (SystemUI pid 9712); 148 [INSPECT] lines incl. full QS tile tree; zero `[FunGlass] ERROR` lines and zero SystemUI crashes; `adb install -r` verified in-place upgrade over same-signature build |
 
 ## Captured Classes (from `[INSPECT] View=...`)
 | Role | Vivo class | View id | Notes |
